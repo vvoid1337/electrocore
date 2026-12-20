@@ -1,0 +1,688 @@
+@model List<OnlineStore.CQRS.Queries.ChatMessageDto>
+@{
+    ViewData["Title"] = "Служба поддержки и чат";
+    var userOrders = ViewBag.UserOrders as List<OnlineStore.CQRS.Queries.OrderDto> ?? new List<OnlineStore.CQRS.Queries.OrderDto>();
+    var currentUserName = ViewBag.CurrentUserName as string ?? "Пользователь";
+    var currentUserRole = ViewBag.CurrentUserRole as string ?? "Customer";
+    var isStaff = (bool)(ViewBag.IsStaff ?? false);
+    var initialOrder = ViewBag.InitialOrder as string ?? "";
+
+    var orderTicketGroups = Model
+        .Where(m => m.IsSupportTicket && !string.IsNullOrEmpty(m.RelatedOrderNumber))
+        .GroupBy(m => m.RelatedOrderNumber!)
+        .Select(g => new
+        {
+            OrderNumber = g.Key,
+            Count = g.Count(),
+            LastMessage = g.OrderByDescending(x => x.Timestamp).First(),
+            HasUnresolved = g.Any(x => !x.IsResolved),
+            Order = userOrders.FirstOrDefault(o => o.OrderNumber.Equals(g.Key, StringComparison.OrdinalIgnoreCase))
+        })
+        .OrderByDescending(g => g.LastMessage.Timestamp)
+        .ToList();
+}
+
+<div class="row g-3 g-lg-4">
+
+    <div class="col-lg-8 col-xl-9">
+        <div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden">
+
+            <div class="card-header bg-dark text-white p-3 d-flex flex-wrap justify-content-between align-items-center gap-2" style="background-color: var(--slate-900) !important;">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="rounded-3 bg-primary text-white d-flex align-items-center justify-content-center" style="width: 42px; height: 42px;">
+                        <i class="fas fa-headset fs-5"></i>
+                    </div>
+                    <div>
+                        <h1 class="h6 fw-bold mb-0 text-white">Служба заботы о клиентах и техподдержка</h1>
+                        <div class="small text-slate-400 d-flex align-items-center gap-2">
+                            <span class="rounded-circle bg-success d-inline-block" id="statusDot" style="width: 7px; height: 7px;"></span>
+                            <span id="connectionStatus">Подключение...</span>
+                            <span id="typingIndicator" class="text-info fst-italic ms-2 d-none"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
+                    @if (isStaff)
+                    {
+                        <a href="/Admin" class="btn btn-sm btn-outline-light btn-store-action">
+                            <i class="fas fa-sliders me-1"></i> Админка
+                        </a>
+                    }
+                    <span class="badge bg-light text-dark px-3 py-2 border rounded-2">
+                        Вы: <strong>@currentUserName</strong> (@(currentUserRole == "Admin" ? "Администратор" : (currentUserRole == "Moderator" ? "Модератор" : "Клиент")))
+                    </span>
+                </div>
+            </div>
+
+            <div class="p-3 bg-light border-bottom d-flex flex-wrap gap-2 justify-content-between align-items-center">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-outline-secondary active btn-store-action" id="btnFilterAll" onclick="filterChat('all')">Все</button>
+                        <button type="button" class="btn btn-outline-secondary btn-store-action" id="btnFilterSupport" onclick="filterChat('support')">
+                            <i class="fas fa-receipt me-1"></i> По заказам
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-store-action" id="btnFilterGeneral" onclick="filterChat('general')">
+                            Общие
+                        </button>
+                        <button type="button" class="btn btn-outline-secondary btn-store-action" id="btnFilterUnresolved" onclick="filterChat('unresolved')">
+                            <i class="fas fa-circle-dot text-warning me-1"></i> Открытые тикеты
+                        </button>
+                    </div>
+
+                    <span id="activeOrderFilterBadge" class="badge bg-primary text-white px-2 py-1 rounded-2 align-items-center gap-2 @(string.IsNullOrEmpty(initialOrder) ? "d-none" : "d-inline-flex")">
+                        <span>Заказ: <strong id="activeOrderFilterLabel">@initialOrder</strong></span>
+                        <button type="button" class="btn-close btn-close-white" style="font-size: 0.55rem;" onclick="clearOrderFilter()" title="Сбросить фильтр по заказу"></button>
+                    </span>
+                </div>
+
+                <div class="d-flex align-items-center gap-2">
+                    <div class="input-group input-group-sm" style="width: 230px;">
+                        <span class="input-group-text bg-white border-end-0 text-muted"><i class="fas fa-search"></i></span>
+                        <input type="search" id="chatSearchInput" class="form-control border-start-0" placeholder="Поиск в чате..." oninput="applyFilters()" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-body p-3 p-md-4" id="chatBox" style="height: 500px; overflow-y: auto; background-color: var(--bg-canvas);">
+                @foreach (var msg in Model)
+                {
+                    var isMe = msg.SenderName == currentUserName;
+                    var roleLabel = msg.SenderRole == "Admin" ? "Админ" : (msg.SenderRole == "Moderator" ? "Модератор" : "Клиент");
+                    <div class="chat-message-item mb-3 @(msg.IsSupportTicket ? "is-support-ticket" : "")"
+                         id="chat-msg-@msg.Id"
+                         data-msg-id="@msg.Id"
+                         data-support="@msg.IsSupportTicket.ToString().ToLower()"
+                         data-resolved="@msg.IsResolved.ToString().ToLower()"
+                         data-order="@(msg.RelatedOrderNumber ?? "")"
+                         data-text="@($"{msg.SenderName} {msg.Message} {msg.RelatedOrderNumber}".ToLowerInvariant())">
+                        <div class="d-flex flex-column @(isMe ? "align-items-end" : "align-items-start")">
+                            <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                <span class="fw-bold small text-dark">@msg.SenderName</span>
+                                <span class="badge @(msg.SenderRole == "Admin" ? "bg-danger" : (msg.SenderRole == "Moderator" ? "bg-warning text-dark" : "bg-secondary")) rounded-1" style="font-size: 0.65rem;">
+                                    @roleLabel
+                                </span>
+                                <span class="text-muted" style="font-size: 0.7rem;">@msg.Timestamp.ToLocalTime().ToString("HH:mm")</span>
+
+                                @if (msg.IsSupportTicket)
+                                {
+                                    <span class="badge ticket-status-badge @(msg.IsResolved ? "bg-success-subtle text-success border border-success-subtle" : "bg-warning-subtle text-warning-emphasis border border-warning-subtle")" style="font-size: 0.65rem;">
+                                        @(msg.IsResolved ? "Решён" : "Открыт")
+                                    </span>
+                                }
+                            </div>
+
+                            @if (msg.IsSupportTicket)
+                            {
+                                <button type="button"
+                                        class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1 rounded-1 text-decoration-none"
+                                        style="cursor: pointer;"
+                                        onclick="filterByOrder('@msg.RelatedOrderNumber')"
+                                        title="Фильтровать переписку по заказу @msg.RelatedOrderNumber">
+                                    <i class="fas fa-receipt me-1"></i> Заказ: <strong>@msg.RelatedOrderNumber</strong>
+                                </button>
+                            }
+
+                            <div class="p-3 rounded-3 shadow-sm @(isMe ? "bg-primary text-white" : "bg-white text-dark border")" style="max-width: 82%; line-height: 1.45;">
+                                @if (!string.IsNullOrEmpty(msg.ReplyToAuthor))
+                                {
+                                    <div class="small mb-2 px-2 py-1 rounded @(isMe ? "bg-white bg-opacity-25 text-white" : "bg-light text-secondary border-start border-3 border-primary")">
+                                        <div class="fw-bold" style="font-size: 0.72rem;"><i class="fas fa-reply me-1"></i>@msg.ReplyToAuthor</div>
+                                        <div class="text-truncate" style="max-width: 340px; font-size: 0.75rem;">@msg.ReplyToPreview</div>
+                                    </div>
+                                }
+                                <div class="msg-body-text">@msg.Message</div>
+                            </div>
+
+                            <div class="d-flex align-items-center gap-2 mt-1">
+                                <button type="button"
+                                        class="btn btn-link btn-sm text-muted p-0 text-decoration-none"
+                                        style="font-size: 0.72rem;"
+                                        onclick="setReplyTarget('@msg.Id', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(msg.SenderName))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(msg.Message.Length > 60 ? msg.Message[..60] + "…" : msg.Message))', '@(msg.RelatedOrderNumber ?? "")')">
+                                    <i class="fas fa-reply me-1"></i> Ответить
+                                </button>
+
+                                @if (isStaff && msg.IsSupportTicket)
+                                {
+                                    <button type="button"
+                                            class="btn btn-link btn-sm p-0 text-decoration-none toggle-resolve-btn @(msg.IsResolved ? "text-warning" : "text-success")"
+                                            style="font-size: 0.72rem;"
+                                            onclick="toggleMessageResolved('@msg.Id', @((!msg.IsResolved).ToString().ToLower()))">
+                                        <i class="fas @(msg.IsResolved ? "fa-rotate-left" : "fa-check-double") me-1"></i>
+                                        @(msg.IsResolved ? "Переоткрыть" : "Решён")
+                                    </button>
+                                }
+
+                                @if (isStaff)
+                                {
+                                    <button type="button"
+                                            class="btn btn-link btn-sm text-danger p-0 text-decoration-none"
+                                            style="font-size: 0.72rem;"
+                                            onclick="deleteChatMessage('@msg.Id')">
+                                        <i class="fas fa-trash-can me-1"></i> Удалить
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+
+            <div class="card-footer bg-white p-3 border-top">
+
+                <div id="replyBanner" class="d-none justify-content-between align-items-center bg-light border-start border-3 border-primary rounded px-3 py-2 mb-2">
+                    <div class="small min-w-0">
+                        <span class="text-primary fw-bold"><i class="fas fa-reply me-1"></i>Ответ для <span id="replyAuthorLabel"></span>:</span>
+                        <span class="text-muted text-truncate d-inline-block align-bottom ms-1" style="max-width: 420px;" id="replyPreviewLabel"></span>
+                    </div>
+                    <button type="button" class="btn-close btn-sm" onclick="clearReplyTarget()" aria-label="Отменить ответ"></button>
+                </div>
+
+                @if (isStaff)
+                {
+
+                    <div class="d-flex flex-wrap gap-1 mb-2">
+                        <span class="small text-muted me-1 align-self-center"><i class="fas fa-bolt text-warning"></i> Шаблоны:</span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;"
+                                onclick="insertTemplate('Здравствуйте! Уточняю статус вашего заказа в отделе логистики, скоро вернусь с ответом.')">
+                            Уточняю статус
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;"
+                                onclick="insertTemplate('Ваш заказ укомплектован и передан курьеру. Ожидайте звонка за 30–40 минут до доставки.')">
+                            Передан курьеру
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;"
+                                onclick="insertTemplate('Товар есть в наличии на складе и готов к отгрузке сегодня. Гарантия производителя — от 1 года.')">
+                            Есть в наличии
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;"
+                                onclick="insertTemplate('Мы зарегистрировали обращение по гарантии/возврату. Наш менеджер свяжется с вами по телефону в течение 15 минут.')">
+                            Возврат / гарантия
+                        </button>
+                    </div>
+                }
+
+                <div class="mb-2 d-flex flex-wrap align-items-center gap-2">
+                    <label class="small text-muted fw-medium">
+                        <i class="fas fa-paperclip text-primary me-1"></i>
+                        @(isStaff ? "Привязать заказ клиента:" : "Привязать ваш заказ:")
+                    </label>
+                    <select id="relatedOrderSelect" class="form-select form-select-sm" style="max-width: 420px; border-radius: var(--radius-md);">
+                        <option value="">(Без привязки — общий вопрос)</option>
+                        @foreach (var o in userOrders)
+                        {
+                            var label = isStaff
+                                ? $"{o.OrderNumber} — {o.CustomerName} — {o.TotalAmount:N0} ₽ ({o.Status})"
+                                : $"{o.OrderNumber} — {o.TotalAmount:N0} ₽ ({o.Status})";
+                            <option value="@o.OrderNumber" selected="@(o.OrderNumber.Equals(initialOrder, StringComparison.OrdinalIgnoreCase))">@label</option>
+                        }
+                    </select>
+                </div>
+
+                <div class="input-group">
+                    <input type="text" id="chatInput" class="form-control" style="border-radius: var(--radius-md) 0 0 var(--radius-md);"
+                           placeholder="@(isStaff ? "Ответить клиенту от лица поддержки..." : "Напишите сообщение специалисту поддержки...")"
+                           oninput="notifyTyping()"
+                           onkeydown="if(event.key === 'Enter') sendChatMessage();" />
+                    <button class="btn btn-primary px-4 fw-semibold" style="border-radius: 0 var(--radius-md) var(--radius-md) 0;" type="button" onclick="sendChatMessage()">
+                        <i class="fas fa-paper-plane me-1"></i> Отправить
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4 col-xl-3">
+        @if (isStaff)
+        {
+
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-3 mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h2 class="h6 fw-bold mb-0"><i class="fas fa-ticket text-primary me-2"></i>Тикеты по заказам</h2>
+                    <span class="badge bg-primary-subtle text-primary rounded-2">@orderTicketGroups.Count</span>
+                </div>
+
+                @if (orderTicketGroups.Count == 0)
+                {
+                    <p class="small text-muted mb-0">Обращений с привязкой к заказам пока нет.</p>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-2" style="max-height: 360px; overflow-y: auto;">
+                        @foreach (var grp in orderTicketGroups)
+                        {
+                            <div class="p-2 rounded-3 border bg-light">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <button type="button" class="btn btn-link btn-sm p-0 fw-bold text-primary text-decoration-none"
+                                            onclick="filterByOrder('@grp.OrderNumber')">
+                                        @grp.OrderNumber
+                                    </button>
+                                    <span class="badge @(grp.HasUnresolved ? "bg-warning-subtle text-warning-emphasis" : "bg-success-subtle text-success")" style="font-size: 0.65rem;">
+                                        @(grp.HasUnresolved ? "Требует внимания" : "Решён")
+                                    </span>
+                                </div>
+                                @if (grp.Order != null)
+                                {
+                                    <div class="small text-dark fw-semibold">@grp.Order.CustomerName • @grp.Order.Status</div>
+                                }
+                                <div class="small text-muted text-truncate mb-2">@grp.LastMessage.Message</div>
+                                <div class="d-flex gap-1">
+                                    <button type="button" class="btn btn-xs btn-outline-primary py-0 px-2" style="font-size: 0.72rem;"
+                                            onclick="selectOrderAndFocus('@grp.OrderNumber')">
+                                        Ответить
+                                    </button>
+                                    @if (grp.Order != null)
+                                    {
+                                        <a href="/Order/Details/@grp.Order.Id" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.72rem;">
+                                            Заказ
+                                        </a>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-3">
+                <h2 class="h6 fw-bold mb-3"><i class="fas fa-sliders text-danger me-2"></i>Быстрые разделы</h2>
+                <div class="d-grid gap-2">
+                    <a href="/Admin/Orders" class="btn btn-sm btn-outline-secondary text-start btn-store-action">
+                        <i class="fas fa-boxes-packing me-2 text-primary"></i> Управление заказами
+                    </a>
+                    <a href="/Admin/Reviews" class="btn btn-sm btn-outline-secondary text-start btn-store-action">
+                        <i class="fas fa-comments me-2 text-primary"></i> Модерация отзывов
+                    </a>
+                    <a href="/Admin/Products" class="btn btn-sm btn-outline-secondary text-start btn-store-action">
+                        <i class="fas fa-warehouse me-2 text-primary"></i> Склад и товары
+                    </a>
+                </div>
+            </div>
+        }
+        else
+        {
+
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-3 mb-3">
+                <h2 class="h6 fw-bold mb-3"><i class="fas fa-receipt text-primary me-2"></i>Ваши заказы</h2>
+                @if (userOrders.Count == 0)
+                {
+                    <p class="small text-muted mb-2">У вас пока нет оформленных заказов. Вы можете задать любой общий вопрос по товарам или доставке.</p>
+                    <a href="/Catalog" class="btn btn-sm btn-outline-primary btn-store-action w-100">Перейти в каталог</a>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-2">
+                        @foreach (var o in userOrders.Take(5))
+                        {
+                            <div class="p-2 rounded-3 border bg-light">
+                                <div class="d-flex justify-content-between align-items-center mb-1">
+                                    <a href="/Order/Details/@o.Id" class="fw-bold small text-primary text-decoration-none">@o.OrderNumber</a>
+                                    <span class="badge bg-primary-subtle text-primary" style="font-size: 0.65rem;">@o.Status</span>
+                                </div>
+                                <div class="small text-dark fw-semibold mb-1">@o.TotalAmount.ToString("N0") ₽</div>
+                                <button type="button" class="btn btn-sm btn-outline-primary btn-store-action w-100 py-1" style="font-size: 0.75rem;"
+                                        onclick="selectOrderAndFocus('@o.OrderNumber')">
+                                    <i class="fas fa-comment-dots me-1"></i> Спросить по заказу
+                                </button>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-3">
+                <h2 class="h6 fw-bold mb-3"><i class="fas fa-circle-question text-primary me-2"></i>Частые вопросы</h2>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="p-2 rounded bg-light border">
+                        <div class="fw-bold text-dark mb-1">Когда отправят заказ?</div>
+                        <div class="text-muted">Сборка занимает 1–2 часа. Экспресс-доставка по Москве в день заказа, по РФ — СДЭК 2–5 дней.</div>
+                    </div>
+                    <div class="p-2 rounded bg-light border">
+                        <div class="fw-bold text-dark mb-1">Как работает скидка -30%?</div>
+                        <div class="text-muted">Скидка активируется автоматически на товары, которых осталось меньше 3 штук на складе.</div>
+                    </div>
+                    <div class="p-2 rounded bg-light border">
+                        <div class="fw-bold text-dark mb-1">Какая гарантия на технику?</div>
+                        <div class="text-muted">На все оригинальные устройства действует официальная гарантия до 2 лет и 14 дней на возврат.</div>
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    const senderName = "@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(currentUserName))";
+    const senderRole = "@currentUserRole";
+    const isStaff = @(isStaff.ToString().ToLower());
+
+    let currentFilterType = "all";
+    let activeOrderFilter = "@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(initialOrder))";
+    let replyToMessageId = null;
+    let lastTypingSent = 0;
+    let typingHideTimer = null;
+
+    const connection = window.storeSignalRConnection || new signalR.HubConnectionBuilder()
+        .withUrl("/chatHub")
+        .withAutomaticReconnect()
+        .build();
+
+    const statusEl = document.getElementById("connectionStatus");
+    const statusDot = document.getElementById("statusDot");
+    const chatBox = document.getElementById("chatBox");
+    const typingEl = document.getElementById("typingIndicator");
+
+    function markChatConnected() {
+        statusEl.textContent = "В сети (Online)";
+        statusEl.className = "text-white";
+        statusDot.className = "rounded-circle bg-success d-inline-block";
+    }
+
+    function markChatFallback() {
+        statusEl.textContent = "Резервный режим (HTTP)";
+        statusEl.className = "text-warning";
+        statusDot.className = "rounded-circle bg-warning d-inline-block";
+    }
+
+    if (connection.state === signalR.HubConnectionState.Connected) {
+        markChatConnected();
+    } else if (window.storeSignalRReady) {
+        window.storeSignalRReady.then(ok => ok ? markChatConnected() : markChatFallback());
+    } else {
+        connection.start().then(markChatConnected).catch(markChatFallback);
+    }
+
+    connection.on("ReceiveMessage", function (msg) {
+        appendMessage(msg);
+        applyFilters();
+        chatBox.scrollTop = chatBox.scrollHeight;
+    });
+
+    connection.on("MessageDeleted", function (messageId) {
+        const el = document.getElementById(`chat-msg-${messageId}`);
+        if (el) el.remove();
+    });
+
+    connection.on("MessageResolvedUpdated", function (data) {
+        const el = document.getElementById(`chat-msg-${data.id}`);
+        if (!el) return;
+        el.setAttribute("data-resolved", data.isResolved ? "true" : "false");
+
+        const badge = el.querySelector(".ticket-status-badge");
+        if (badge) {
+            badge.className = `badge ticket-status-badge ${data.isResolved ? "bg-success-subtle text-success border border-success-subtle" : "bg-warning-subtle text-warning-emphasis border border-warning-subtle"}`;
+            badge.textContent = data.isResolved ? "Решён" : "Открыт";
+        }
+
+        const btn = el.querySelector(".toggle-resolve-btn");
+        if (btn) {
+            btn.className = `btn btn-link btn-sm p-0 text-decoration-none toggle-resolve-btn ${data.isResolved ? "text-warning" : "text-success"}`;
+            btn.innerHTML = `<i class="fas ${data.isResolved ? "fa-rotate-left" : "fa-check-double"} me-1"></i>${data.isResolved ? "Переоткрыть" : "Решён"}`;
+            btn.setAttribute("onclick", `toggleMessageResolved('${data.id}', ${!data.isResolved})`);
+        }
+        applyFilters();
+    });
+
+    connection.on("UserTyping", function (data) {
+        if (!data || data.userName === senderName) return;
+        typingEl.textContent = `${data.userName} печатает...`;
+        typingEl.classList.remove("d-none");
+        clearTimeout(typingHideTimer);
+        typingHideTimer = setTimeout(() => {
+            typingEl.classList.add("d-none");
+        }, 2500);
+    });
+
+    function notifyTyping() {
+        const now = Date.now();
+        if (now - lastTypingSent > 1800 && connection.state === signalR.HubConnectionState.Connected) {
+            lastTypingSent = now;
+            connection.invoke("SendTyping").catch(() => {});
+        }
+    }
+
+    function sendChatMessage() {
+        const input = document.getElementById("chatInput");
+        const orderSelect = document.getElementById("relatedOrderSelect");
+        const message = input.value.trim();
+        const orderNumber = orderSelect.value.trim() || null;
+
+        if (!message) return;
+
+        if (connection.state === signalR.HubConnectionState.Connected) {
+            connection.invoke("SendMessage", senderName, senderRole, message, orderNumber, replyToMessageId)
+                .then(() => {
+                    input.value = "";
+                    clearReplyTarget();
+                })
+                .catch(() => sendViaAjax(message, orderNumber, input));
+        } else {
+            sendViaAjax(message, orderNumber, input);
+        }
+    }
+
+    function sendViaAjax(message, orderNumber, input) {
+        secureFetch("/Chat/SendMessageAjax", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                message: message,
+                relatedOrderNumber: orderNumber,
+                replyToMessageId: replyToMessageId
+            })
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.success) {
+                appendMessage(data);
+                applyFilters();
+                input.value = "";
+                clearReplyTarget();
+                chatBox.scrollTop = chatBox.scrollHeight;
+            }
+        })
+        .catch(err => console.error(err));
+    }
+
+    function deleteChatMessage(id) {
+        confirmAction("Удалить сообщение?", "Сообщение будет удалено из чата поддержки.", () => {
+            if (connection.state === signalR.HubConnectionState.Connected) {
+                connection.invoke("DeleteMessage", id).catch(() => deleteViaAjax(id));
+            } else {
+                deleteViaAjax(id);
+            }
+        });
+    }
+
+    function deleteViaAjax(id) {
+        const fd = new FormData();
+        fd.append("id", id);
+        secureFetch("/Chat/DeleteMessageAjax", { method: "POST", body: fd })
+            .then(r => r.json())
+            .then(d => {
+                if (d.success) {
+                    const el = document.getElementById(`chat-msg-${id}`);
+                    if (el) el.remove();
+                }
+            });
+    }
+
+    function toggleMessageResolved(id, isResolved) {
+        if (connection.state === signalR.HubConnectionState.Connected) {
+            connection.invoke("ToggleTicketResolved", id, isResolved).catch(() => toggleResolvedAjax(id, isResolved));
+        } else {
+            toggleResolvedAjax(id, isResolved);
+        }
+    }
+
+    function toggleResolvedAjax(id, isResolved) {
+        const fd = new FormData();
+        fd.append("id", id);
+        fd.append("isResolved", isResolved);
+        secureFetch("/Chat/ToggleResolvedAjax", { method: "POST", body: fd });
+    }
+
+    function appendMessage(msg) {
+        if (document.getElementById(`chat-msg-${msg.id}`)) return;
+
+        const isMe = msg.senderName === senderName;
+        const msgDiv = document.createElement("div");
+        msgDiv.id = `chat-msg-${msg.id}`;
+        msgDiv.className = `chat-message-item mb-3 ${msg.isSupportTicket ? 'is-support-ticket' : ''}`;
+        msgDiv.setAttribute("data-msg-id", msg.id);
+        msgDiv.setAttribute("data-support", msg.isSupportTicket ? "true" : "false");
+        msgDiv.setAttribute("data-resolved", msg.isResolved ? "true" : "false");
+        msgDiv.setAttribute("data-order", msg.relatedOrderNumber || "");
+        msgDiv.setAttribute("data-text", `${msg.senderName} ${msg.message} ${msg.relatedOrderNumber || ""}`.toLowerCase());
+
+        const roleLabel = msg.senderRole === "Admin" ? "Админ" : (msg.senderRole === "Moderator" ? "Модератор" : "Клиент");
+        const roleBadgeClass = msg.senderRole === "Admin" ? "bg-danger" : (msg.senderRole === "Moderator" ? "bg-warning text-dark" : "bg-secondary");
+        const bubbleClass = isMe ? "bg-primary text-white" : "bg-white text-dark border";
+
+        const safeSender = escapeHtml(msg.senderName);
+        const safeOrder = msg.relatedOrderNumber ? escapeHtml(msg.relatedOrderNumber) : '';
+        const safeMessage = escapeHtml(msg.message);
+        const shortPreview = msg.message.length > 60 ? msg.message.slice(0, 60) + "…" : msg.message;
+
+        const ticketStatusHtml = msg.isSupportTicket
+            ? `<span class="badge ticket-status-badge ${msg.isResolved ? 'bg-success-subtle text-success border border-success-subtle' : 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'}" style="font-size: 0.65rem;">${msg.isResolved ? 'Решён' : 'Открыт'}</span>`
+            : '';
+
+        const orderBadgeHtml = msg.isSupportTicket
+            ? `<button type="button" class="badge bg-primary-subtle text-primary border border-primary-subtle mb-1 rounded-1 text-decoration-none" style="cursor: pointer;" onclick="filterByOrder('${safeOrder}')"><i class="fas fa-receipt me-1"></i> Заказ: <strong>${safeOrder}</strong></button>`
+            : '';
+
+        const quoteHtml = msg.replyToAuthor
+            ? `<div class="small mb-2 px-2 py-1 rounded ${isMe ? 'bg-white bg-opacity-25 text-white' : 'bg-light text-secondary border-start border-3 border-primary'}">
+                    <div class="fw-bold" style="font-size: 0.72rem;"><i class="fas fa-reply me-1"></i>${escapeHtml(msg.replyToAuthor)}</div>
+                    <div class="text-truncate" style="max-width: 340px; font-size: 0.75rem;">${escapeHtml(msg.replyToPreview || '')}</div>
+               </div>`
+            : '';
+
+        const staffButtonsHtml = isStaff ? `
+            ${msg.isSupportTicket ? `<button type="button" class="btn btn-link btn-sm p-0 text-decoration-none toggle-resolve-btn ${msg.isResolved ? 'text-warning' : 'text-success'}" style="font-size: 0.72rem;" onclick="toggleMessageResolved('${msg.id}', ${!msg.isResolved})"><i class="fas ${msg.isResolved ? 'fa-rotate-left' : 'fa-check-double'} me-1"></i>${msg.isResolved ? 'Переоткрыть' : 'Решён'}</button>` : ''}
+            <button type="button" class="btn btn-link btn-sm text-danger p-0 text-decoration-none" style="font-size: 0.72rem;" onclick="deleteChatMessage('${msg.id}')"><i class="fas fa-trash-can me-1"></i> Удалить</button>
+        ` : '';
+
+        msgDiv.innerHTML = `
+            <div class="d-flex flex-column ${isMe ? 'align-items-end' : 'align-items-start'}">
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="fw-bold small text-dark">${safeSender}</span>
+                    <span class="badge ${roleBadgeClass} rounded-1" style="font-size: 0.65rem;">${roleLabel}</span>
+                    <span class="text-muted" style="font-size: 0.7rem;">${msg.timestamp}</span>
+                    ${ticketStatusHtml}
+                </div>
+                ${orderBadgeHtml}
+                <div class="p-3 rounded-3 shadow-sm ${bubbleClass}" style="max-width: 82%; line-height: 1.45;">
+                    ${quoteHtml}
+                    <div class="msg-body-text">${safeMessage}</div>
+                </div>
+                <div class="d-flex align-items-center gap-2 mt-1">
+                    <button type="button" class="btn btn-link btn-sm text-muted p-0 text-decoration-none reply-action-btn" style="font-size: 0.72rem;">
+                        <i class="fas fa-reply me-1"></i> Ответить
+                    </button>
+                    ${staffButtonsHtml}
+                </div>
+            </div>
+        `;
+
+        msgDiv.querySelector('.reply-action-btn').addEventListener('click', () => {
+            setReplyTarget(msg.id, msg.senderName, shortPreview, msg.relatedOrderNumber || '');
+        });
+
+        chatBox.appendChild(msgDiv);
+    }
+
+    function setReplyTarget(id, author, preview, orderNumber) {
+        replyToMessageId = id;
+        document.getElementById("replyAuthorLabel").textContent = author;
+        document.getElementById("replyPreviewLabel").textContent = preview;
+        const banner = document.getElementById("replyBanner");
+        banner.classList.remove("d-none");
+        banner.classList.add("d-flex");
+
+        if (orderNumber) {
+            const select = document.getElementById("relatedOrderSelect");
+            select.value = orderNumber;
+        }
+        document.getElementById("chatInput").focus();
+    }
+
+    function clearReplyTarget() {
+        replyToMessageId = null;
+        const banner = document.getElementById("replyBanner");
+        banner.classList.add("d-none");
+        banner.classList.remove("d-flex");
+    }
+
+    function insertTemplate(text) {
+        const input = document.getElementById("chatInput");
+        input.value = text;
+        input.focus();
+    }
+
+    function selectOrderAndFocus(orderNumber) {
+        const select = document.getElementById("relatedOrderSelect");
+        select.value = orderNumber;
+        document.getElementById("chatInput").focus();
+    }
+
+    function filterByOrder(orderNumber) {
+        activeOrderFilter = orderNumber;
+        const badge = document.getElementById("activeOrderFilterBadge");
+        document.getElementById("activeOrderFilterLabel").textContent = orderNumber;
+        badge.classList.remove("d-none");
+        badge.classList.add("d-inline-flex");
+        document.getElementById("relatedOrderSelect").value = orderNumber;
+        applyFilters();
+    }
+
+    function clearOrderFilter() {
+        activeOrderFilter = "";
+        const badge = document.getElementById("activeOrderFilterBadge");
+        badge.classList.add("d-none");
+        badge.classList.remove("d-inline-flex");
+        applyFilters();
+    }
+
+    function filterChat(type) {
+        currentFilterType = type;
+        document.getElementById('btnFilterAll').classList.toggle('active', type === 'all');
+        document.getElementById('btnFilterSupport').classList.toggle('active', type === 'support');
+        document.getElementById('btnFilterGeneral').classList.toggle('active', type === 'general');
+        document.getElementById('btnFilterUnresolved').classList.toggle('active', type === 'unresolved');
+        applyFilters();
+    }
+
+    function applyFilters() {
+        const searchVal = (document.getElementById('chatSearchInput').value || '').trim().toLowerCase();
+        const items = document.querySelectorAll('.chat-message-item');
+
+        items.forEach(item => {
+            const isSupport = item.getAttribute('data-support') === 'true';
+            const isResolved = item.getAttribute('data-resolved') === 'true';
+            const order = item.getAttribute('data-order') || '';
+            const text = item.getAttribute('data-text') || '';
+
+            let visible = true;
+            if (currentFilterType === 'support' && !isSupport) visible = false;
+            if (currentFilterType === 'general' && isSupport) visible = false;
+            if (currentFilterType === 'unresolved' && (!isSupport || isResolved)) visible = false;
+            if (activeOrderFilter && order.toLowerCase() !== activeOrderFilter.toLowerCase()) visible = false;
+            if (searchVal && !text.includes(searchVal)) visible = false;
+
+            item.style.display = visible ? '' : 'none';
+        });
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text ?? '';
+        return div.innerHTML;
+    }
+
+    applyFilters();
+    chatBox.scrollTop = chatBox.scrollHeight;
+</script>
+}

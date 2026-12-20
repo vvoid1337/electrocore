@@ -1,0 +1,177 @@
+@model List<OnlineStore.CQRS.Queries.ReviewAdminDto>
+@{
+    ViewData["Title"] = "Модерация отзывов";
+    var filter = ViewBag.Filter as string ?? "all";
+    var search = ViewBag.Search as string ?? "";
+    int totalCount = ViewBag.TotalReviewsCount ?? Model.Count;
+    int unansweredCount = ViewBag.UnansweredCount ?? 0;
+    int answeredCount = ViewBag.AnsweredCount ?? 0;
+    int lowRatingCount = ViewBag.LowRatingCount ?? 0;
+}
+
+<partial name="_AdminNav" />
+
+<div class="card border-0 rounded-4 shadow-sm bg-white p-3 p-md-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+        <div class="d-flex flex-wrap gap-2">
+            <a href="/Admin/Reviews?filter=all&search=@Uri.EscapeDataString(search)"
+               class="btn btn-sm btn-store-action @(filter == "all" ? "btn-dark" : "btn-outline-secondary")">
+                Все отзывы (@totalCount)
+            </a>
+            <a href="/Admin/Reviews?filter=unanswered&search=@Uri.EscapeDataString(search)"
+               class="btn btn-sm btn-store-action @(filter == "unanswered" ? "btn-primary" : "btn-outline-primary")">
+                <i class="fas fa-clock me-1"></i> Ожидают ответа (@unansweredCount)
+            </a>
+            <a href="/Admin/Reviews?filter=answered&search=@Uri.EscapeDataString(search)"
+               class="btn btn-sm btn-store-action @(filter == "answered" ? "btn-success" : "btn-outline-success")">
+                <i class="fas fa-check me-1"></i> С ответом (@answeredCount)
+            </a>
+            <a href="/Admin/Reviews?filter=low&search=@Uri.EscapeDataString(search)"
+               class="btn btn-sm btn-store-action @(filter == "low" ? "btn-danger" : "btn-outline-danger")">
+                <i class="fas fa-star-half-stroke me-1"></i> Оценка ≤ 3★ (@lowRatingCount)
+            </a>
+        </div>
+
+        <form method="get" action="/Admin/Reviews" class="d-flex gap-2" style="min-width: 280px;">
+            <input type="hidden" name="filter" value="@filter" />
+            <input type="search" name="search" value="@search" class="form-control form-control-sm" placeholder="Поиск по товару, автору или тексту..." style="border-radius: var(--radius-md);" />
+            <button type="submit" class="btn btn-sm btn-primary btn-store-action">Найти</button>
+            @if (!string.IsNullOrEmpty(search))
+            {
+                <a href="/Admin/Reviews?filter=@filter" class="btn btn-sm btn-outline-secondary btn-store-action">Сброс</a>
+            }
+        </form>
+    </div>
+
+    @if (Model.Count == 0)
+    {
+        <div class="text-center py-5 text-muted">
+            <i class="far fa-comment-dots fs-1 mb-2"></i>
+            <p class="mb-0">По выбранным критериям отзывов не найдено.</p>
+        </div>
+    }
+    else
+    {
+        <div class="d-flex flex-column gap-3">
+            @foreach (var rev in Model)
+            {
+                var hasReply = !string.IsNullOrEmpty(rev.ModeratorReply);
+                <div class="border rounded-3 p-3 @(hasReply ? "bg-white" : "bg-light border-primary-subtle")">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-2">
+                        <div class="d-flex align-items-center gap-3">
+                            @if (!string.IsNullOrEmpty(rev.ProductImageUrl))
+                            {
+                                <img src="@rev.ProductImageUrl" alt="@rev.ProductName" class="rounded bg-white border p-1" style="width: 48px; height: 48px; object-fit: contain;" />
+                            }
+                            <div>
+                                <a href="/Catalog/Details/@rev.ProductId#reviews-section" class="fw-bold text-dark text-decoration-none">
+                                    @rev.ProductName
+                                </a>
+                                <div class="d-flex flex-wrap align-items-center gap-2 small text-muted mt-1">
+                                    <span class="badge bg-light text-secondary border">@rev.ProductCategory</span>
+                                    <span>Автор: <strong class="text-dark">@rev.UserName</strong></span>
+                                    <span>• @rev.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                                    <span class="text-warning">
+                                        @for (int i = 1; i <= 5; i++)
+                                        {
+                                            <i class="@(i <= rev.Rating ? "fas" : "far") fa-star"></i>
+                                        }
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2">
+                            @if (hasReply)
+                            {
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">
+                                    <i class="fas fa-check-circle me-1"></i> Отвечен
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">
+                                    <i class="fas fa-hourglass-half me-1"></i> Ждёт ответа
+                                </span>
+                            }
+
+                            <form asp-controller="Admin" asp-action="DeleteReview" method="post" onsubmit="return confirmFormSubmit(event, this, 'Удалить отзыв?', 'Отзыв пользователя будет безвозвратно удалён.');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="reviewId" value="@rev.Id" />
+                                <input type="hidden" name="returnTo" value="admin" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger btn-store-action" title="Удалить отзыв">
+                                    <i class="fas fa-trash-can"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <p class="mb-3 text-dark small lh-base bg-white p-2 rounded border">@rev.Comment</p>
+
+                    @if (hasReply)
+                    {
+                        <div class="moderator-reply-box mb-2">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="badge bg-primary text-white" style="font-size: 0.65rem;">
+                                        <i class="fas fa-shield-halved me-1"></i> Ответ магазина
+                                    </span>
+                                    <span class="fw-semibold small text-primary">@rev.ModeratorName</span>
+                                    <span class="small text-muted">@rev.ModeratorReplyAt?.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                                </div>
+                                <button class="btn btn-sm btn-link text-decoration-none p-0 small" type="button" data-bs-toggle="collapse" data-bs-target="#edit-reply-@rev.Id">
+                                    <i class="fas fa-pen me-1"></i> Изменить ответ
+                                </button>
+                            </div>
+                            <p class="small mb-0 text-secondary">@rev.ModeratorReply</p>
+                        </div>
+                    }
+
+                    <div class="@(hasReply ? "collapse mt-2" : "")" id="edit-reply-@rev.Id">
+                        <form asp-controller="Admin" asp-action="ReplyReview" method="post">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="reviewId" value="@rev.Id" />
+                            <input type="hidden" name="productId" value="@rev.ProductId" />
+                            <input type="hidden" name="returnTo" value="admin" />
+
+                            <div class="d-flex flex-wrap gap-1 mb-2">
+                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small" style="font-size: 0.72rem;"
+                                        onclick="setQuickReply('reply-input-@rev.Id', 'Благодарим за отзыв и высокую оценку! Рады, что устройство оправдало ожидания.')">
+                                    + Спасибо за отзыв
+                                </button>
+                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small" style="font-size: 0.72rem;"
+                                        onclick="setQuickReply('reply-input-@rev.Id', 'Спасибо за обратную связь! Мы передали комментарий в отдел контроля качества. Если возникнут вопросы по гарантии — напишите нам в чат поддержки.')">
+                                    + Передали в отдел качества
+                                </button>
+                                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2 small" style="font-size: 0.72rem;"
+                                        onclick="setQuickReply('reply-input-@rev.Id', 'Приносим извинения за неудобства! Пожалуйста, обратитесь в службу поддержки в чате — поможем оперативно решить вопрос.')">
+                                    + Извинения и чат поддержки
+                                </button>
+                            </div>
+
+                            <div class="d-flex gap-2">
+                                <input type="text" id="reply-input-@rev.Id" name="reply" value="@rev.ModeratorReply"
+                                       class="form-control form-control-sm" placeholder="Напишите официальный ответ магазина..." required />
+                                <button type="submit" class="btn btn-sm btn-primary btn-store-action text-nowrap">
+                                    <i class="fas fa-paper-plane me-1"></i> @(hasReply ? "Обновить ответ" : "Опубликовать")
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@section Scripts {
+<script>
+    function setQuickReply(inputId, text) {
+        const el = document.getElementById(inputId);
+        if (el) {
+            el.value = text;
+            el.focus();
+        }
+    }
+</script>
+}

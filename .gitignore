@@ -1,0 +1,27 @@
+# Build outputs
+bin/
+obj/
+out/
+
+# Visual Studio / IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+*.swp
+*.swo
+
+# Local config & secrets
+appsettings.Local.json
+.env
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db

@@ -1,0 +1,630 @@
+@using OnlineStore.CQRS.Queries
+@using OnlineStore.Models.Domain
+@model List<ProductDto>
+@{
+    ViewData["Title"] = "Каталог оригинальной техники и электроники";
+    var categories = ViewBag.Categories as List<string> ?? new List<string>();
+    var facets = ViewBag.Facets as CatalogFilterMetadataDto ?? new CatalogFilterMetadataDto();
+    var selectedCat = ViewBag.SelectedCategory as string ?? "Все";
+    var selectedType = ViewBag.SelectedType as string ?? "Все";
+    var selectedBrands = ViewBag.SelectedBrands as List<string> ?? new List<string>();
+    var selectedTags = ViewBag.SelectedTags as List<string> ?? new List<string>();
+    double? minRating = ViewBag.SelectedMinRating as double?;
+    int? selectedYear = ViewBag.SelectedYear as int?;
+    var search = ViewBag.SearchQuery as string;
+    var sort = ViewBag.SortBy as string ?? "default";
+    var discounts = (bool)(ViewBag.OnlyDiscounts ?? false);
+    var inStock = (bool)(ViewBag.OnlyInStock ?? false);
+    decimal? minPrice = ViewBag.MinPrice as decimal?;
+    decimal? maxPrice = ViewBag.MaxPrice as decimal?;
+    int totalFilteredCount = ViewBag.TotalFilteredCount ?? Model.Count;
+    int currentPage = ViewBag.CurrentPage ?? 1;
+    int totalPages = ViewBag.TotalPages ?? 1;
+
+    int activeFilterCount =
+        (selectedType != "Все" ? 1 : 0) +
+        selectedBrands.Count +
+        selectedTags.Count +
+        (minPrice.HasValue || maxPrice.HasValue ? 1 : 0) +
+        (minRating.HasValue ? 1 : 0) +
+        (selectedYear.HasValue ? 1 : 0) +
+        (inStock ? 1 : 0) +
+        (discounts ? 1 : 0);
+
+    string BuildUrl(
+        string? overrideCat = null,
+        bool clearCat = false,
+        string? overrideType = null,
+        bool clearType = false,
+        string? overrideSearch = null,
+        bool clearSearch = false,
+        string? overrideSort = null,
+        bool? overrideDiscounts = null,
+        bool? overrideInStock = null,
+        bool clearPrice = false,
+        bool clearRating = false,
+        bool clearYear = false,
+        string? removeBrand = null,
+        string? removeTag = null,
+        int? page = null)
+    {
+        var qs = new List<string>();
+        var c = clearCat ? null : (overrideCat ?? (selectedCat == "Все" ? null : selectedCat));
+        if (!string.IsNullOrWhiteSpace(c)) qs.Add("category=" + Uri.EscapeDataString(c));
+
+        var t = clearType ? null : (overrideType ?? (selectedType == "Все" ? null : selectedType));
+        if (!string.IsNullOrWhiteSpace(t)) qs.Add("type=" + Uri.EscapeDataString(t));
+
+        var s = clearSearch ? null : (overrideSearch ?? search);
+        if (!string.IsNullOrWhiteSpace(s)) qs.Add("search=" + Uri.EscapeDataString(s));
+
+        var sr = overrideSort ?? sort;
+        if (!string.IsNullOrWhiteSpace(sr) && sr != "default") qs.Add("sort=" + Uri.EscapeDataString(sr));
+
+        var d = overrideDiscounts ?? discounts;
+        if (d) qs.Add("discounts=true");
+
+        var st = overrideInStock ?? inStock;
+        if (st) qs.Add("inStock=true");
+
+        if (!clearPrice)
+        {
+            if (minPrice.HasValue) qs.Add("minPrice=" + minPrice.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+            if (maxPrice.HasValue) qs.Add("maxPrice=" + maxPrice.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+        }
+
+        if (!clearRating && minRating.HasValue)
+            qs.Add("minRating=" + minRating.Value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture));
+
+        if (!clearYear && selectedYear.HasValue)
+            qs.Add("year=" + selectedYear.Value);
+
+        foreach (var b in selectedBrands)
+        {
+            if (removeBrand != null && b.Equals(removeBrand, StringComparison.OrdinalIgnoreCase)) continue;
+            qs.Add("brands=" + Uri.EscapeDataString(b));
+        }
+
+        foreach (var tg in selectedTags)
+        {
+            if (removeTag != null && tg.Equals(removeTag, StringComparison.OrdinalIgnoreCase)) continue;
+            qs.Add("tags=" + Uri.EscapeDataString(tg));
+        }
+
+        if (page.HasValue && page.Value > 1) qs.Add("page=" + page.Value);
+
+        return qs.Count > 0 ? "/Catalog?" + string.Join("&", qs) : "/Catalog";
+    }
+}
+
+<div class="hero-editorial-card mb-3">
+    <div class="row align-items-center g-2 g-md-3">
+        <div class="col-lg-8">
+            <div class="hero-editorial-badge">
+                <i class="fas fa-shield-halved text-primary"></i> Официальная техника с гарантией
+            </div>
+            <h1 class="hero-editorial-title">
+                Флагманские устройства и ликвидация остатков
+            </h1>
+            <p class="hero-editorial-lead d-none d-md-block mb-2 mb-md-3">
+                Оригинальные смартфоны, рабочие станции и звук. На единичные складские экземпляры действует автоматическая скидка 30%.
+            </p>
+            <div class="d-flex flex-wrap gap-2 mt-2 mt-md-3">
+                <a href="/Catalog?discounts=true" class="btn btn-danger btn-store-action px-3 py-2 shadow-sm">
+                    <i class="fas fa-tag me-1"></i> Скидки -30%
+                </a>
+                <a href="/Catalog?year=2026" class="btn btn-outline-light btn-store-action px-3 py-2">
+                    <i class="fas fa-sparkles me-1"></i> Новинки 2026
+                </a>
+                <a href="#catalog-grid" class="btn btn-outline-light btn-store-action px-3 py-2">
+                    Все устройства (@totalFilteredCount)
+                </a>
+            </div>
+        </div>
+        <div class="col-lg-4 text-end d-none d-lg-block">
+            <div class="hero-promo-glass-box p-3 rounded-3">
+                <div class="small text-slate-400 mb-1">Спецпредложение</div>
+                <div class="h5 fw-bold text-white mb-1">Выгода 30% на остатки</div>
+                <div class="small text-slate-400 mb-2">Автоматический расчет в корзине</div>
+                <div class="badge bg-danger-subtle text-danger border border-danger-subtle px-2 py-1 rounded-2">
+                    <i class="fas fa-bolt me-1"></i> Ограниченный тираж
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row row-cols-2 row-cols-lg-4 g-2 mb-3">
+    <div class="col">
+        <div class="trust-feature-item h-100">
+            <div class="trust-feature-icon">
+                <i class="fas fa-shield-halved"></i>
+            </div>
+            <div class="text-truncate">
+                <div class="trust-feature-title text-truncate">Гарантия 1–2 года</div>
+                <div class="trust-feature-sub text-truncate d-none d-sm-block">Авторизованные СЦ</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="trust-feature-item h-100">
+            <div class="trust-feature-icon">
+                <i class="fas fa-truck-fast"></i>
+            </div>
+            <div class="text-truncate">
+                <div class="trust-feature-title text-truncate">Экспресс-доставка</div>
+                <div class="trust-feature-sub text-truncate d-none d-sm-block">От 2 часов или СДЭК</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="trust-feature-item h-100">
+            <div class="trust-feature-icon">
+                <i class="fas fa-box-open"></i>
+            </div>
+            <div class="text-truncate">
+                <div class="trust-feature-title text-truncate">Тест при вручении</div>
+                <div class="trust-feature-sub text-truncate d-none d-sm-block">Оплата после осмотра</div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="trust-feature-item h-100">
+            <div class="trust-feature-icon">
+                <i class="fas fa-credit-card"></i>
+            </div>
+            <div class="text-truncate">
+                <div class="trust-feature-title text-truncate">Карты, СБП, Долями</div>
+                <div class="trust-feature-sub text-truncate d-none d-sm-block">Рассрочка 0%</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="category-scroll-container mb-3">
+    <div class="category-filter-toolbar">
+        <a href="/Catalog" class="category-chip @(selectedCat == "Все" && selectedType == "Все" && !discounts ? "active" : "")">
+            <i class="fas fa-border-all me-1"></i> Все категории
+        </a>
+        @foreach (var cat in categories)
+        {
+            <a href="/Catalog?category=@Uri.EscapeDataString(cat)" class="category-chip @(selectedCat == cat ? "active" : "")">
+                @cat
+            </a>
+        }
+        <a href="/Catalog?discounts=true" class="category-chip chip-sale @(discounts ? "active" : "")">
+            <i class="fas fa-percent me-1"></i> Скидка 30%
+        </a>
+    </div>
+</div>
+
+<div class="catalog-toolbar" id="catalog-grid">
+    <div class="d-flex align-items-center flex-wrap gap-2">
+        <span class="text-secondary small">Найдено:</span>
+        <strong class="text-dark">@totalFilteredCount</strong>
+
+        @if (!string.IsNullOrEmpty(search))
+        {
+            <span class="active-filter-chip">
+                Поиск: "@search"
+                <a href="@BuildUrl(clearSearch: true)" title="Убрать">×</a>
+            </span>
+        }
+        @if (selectedCat != "Все")
+        {
+            <span class="active-filter-chip">
+                @selectedCat
+                <a href="@BuildUrl(clearCat: true)" title="Убрать">×</a>
+            </span>
+        }
+        @if (selectedType != "Все")
+        {
+            <span class="active-filter-chip">
+                Тип: @selectedType
+                <a href="@BuildUrl(clearType: true)" title="Убрать">×</a>
+            </span>
+        }
+        @foreach (var b in selectedBrands)
+        {
+            <span class="active-filter-chip">
+                Бренд: @b
+                <a href="@BuildUrl(removeBrand: b)" title="Убрать">×</a>
+            </span>
+        }
+        @if (minPrice.HasValue || maxPrice.HasValue)
+        {
+            <span class="active-filter-chip">
+                Цена: @(minPrice?.ToString("N0") ?? "0") – @(maxPrice?.ToString("N0") ?? "∞") ₽
+                <a href="@BuildUrl(clearPrice: true)" title="Убрать">×</a>
+            </span>
+        }
+        @if (minRating.HasValue)
+        {
+            <span class="active-filter-chip">
+                Рейтинг ≥ @minRating.Value.ToString("0.0") ★
+                <a href="@BuildUrl(clearRating: true)" title="Убрать">×</a>
+            </span>
+        }
+        @if (selectedYear.HasValue)
+        {
+            <span class="active-filter-chip">
+                Год: @selectedYear.Value
+                <a href="@BuildUrl(clearYear: true)" title="Убрать">×</a>
+            </span>
+        }
+        @foreach (var tg in selectedTags)
+        {
+            <span class="active-filter-chip">
+                #@tg
+                <a href="@BuildUrl(removeTag: tg)" title="Убрать">×</a>
+            </span>
+        }
+        @if (inStock)
+        {
+            <span class="active-filter-chip bg-success-subtle text-success border-success-subtle">
+                В наличии
+                <a href="@BuildUrl(overrideInStock: false)" title="Убрать">×</a>
+            </span>
+        }
+        @if (discounts)
+        {
+            <span class="active-filter-chip bg-danger-subtle text-danger border-danger-subtle">
+                Скидка -30%
+                <a href="@BuildUrl(overrideDiscounts: false)" title="Убрать">×</a>
+            </span>
+        }
+        @if (activeFilterCount > 0 || !string.IsNullOrEmpty(search) || selectedCat != "Все")
+        {
+            <a href="/Catalog" class="small text-muted text-decoration-none ms-1">Сбросить всё</a>
+        }
+    </div>
+
+    <div class="d-flex align-items-center gap-2 ms-auto">
+        <button class="btn btn-sm @(activeFilterCount > 0 ? "btn-primary" : "btn-outline-secondary") btn-store-action d-lg-none text-nowrap"
+                type="button" data-bs-toggle="offcanvas" data-bs-target="#mobileFiltersOffcanvas" aria-controls="mobileFiltersOffcanvas">
+            <i class="fas fa-sliders me-1"></i> Фильтры
+            @if (activeFilterCount > 0)
+            {
+                <span class="badge bg-white text-primary rounded-pill ms-1">@activeFilterCount</span>
+            }
+        </button>
+
+        <label class="small text-muted text-nowrap fw-medium d-none d-sm-inline">Сортировка:</label>
+        <select class="form-select form-select-sm" style="width: auto; border-radius: var(--radius-md);" onchange="location = this.value;">
+            <option value="@BuildUrl(overrideSort: "default")" selected="@(sort == "default")">По популярности</option>
+            <option value="@BuildUrl(overrideSort: "newest")" selected="@(sort == "newest")">Сначала новинки</option>
+            <option value="@BuildUrl(overrideSort: "price_asc")" selected="@(sort == "price_asc")">Сначала недорогие</option>
+            <option value="@BuildUrl(overrideSort: "price_desc")" selected="@(sort == "price_desc")">Сначала премиальные</option>
+            <option value="@BuildUrl(overrideSort: "rating_desc")" selected="@(sort == "rating_desc")">Высокий рейтинг</option>
+            <option value="@BuildUrl(overrideSort: "discount")" selected="@(sort == "discount")">По размеру скидки</option>
+        </select>
+    </div>
+</div>
+
+<div class="catalog-shell">
+    <aside class="catalog-sidebar d-none d-lg-block">
+        <div class="filter-sidebar-card">
+            <div class="filter-sidebar-header">
+                <span class="fw-bold small text-dark"><i class="fas fa-sliders text-primary me-1"></i> Фильтры</span>
+                @if (activeFilterCount > 0)
+                {
+                    <span class="filter-badge-count">@activeFilterCount</span>
+                }
+            </div>
+            <partial name="_CatalogFilterForm" view-data='new ViewDataDictionary(ViewData) { { "FilterPrefix", "desk_" } }' />
+        </div>
+    </aside>
+
+    <div class="catalog-main">
+        <div class="catalog-product-grid">
+            @foreach (var p in Model)
+            {
+                <div class="catalog-product-item">
+                    <div class="product-card">
+                        <div class="product-thumb-wrapper">
+                            <a href="/Catalog/Details/@p.Id" class="d-block w-100 h-100">
+                                <img src="@p.ImageUrl" alt="@p.Name" class="product-thumb" loading="lazy" decoding="async" />
+                            </a>
+
+                            @if (p.HasLowStockDiscount)
+                            {
+                                <div class="badge-discount-tag">
+                                    -30%
+                                </div>
+                            }
+                            else if (p.ReleaseYear >= 2026)
+                            {
+                                <div class="badge-year-tag">
+                                    2026
+                                </div>
+                            }
+
+                            <div class="card-actions-quick">
+                                <button class="quick-btn @(p.IsInFavorites ? "active-favorite" : "")"
+                                        onclick="toggleFavoriteAjax(this, @p.Id)"
+                                        data-favorite-id="@p.Id"
+                                        title="@(p.IsInFavorites ? "В избранном" : "Добавить в избранное")"
+                                        aria-label="Избранное">
+                                    <i class="@(p.IsInFavorites ? "fas fa-heart" : "far fa-heart")"></i>
+                                </button>
+                                <button class="quick-btn @(p.IsInComparison ? "active-compare" : "")"
+                                        onclick="toggleCompareAjax(this, @p.Id)"
+                                        data-compare-id="@p.Id"
+                                        title="@(p.IsInComparison ? "В сравнении" : "Добавить к сравнению")"
+                                        aria-label="Сравнение">
+                                    <i class="fas fa-scale-balanced"></i>
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="product-body">
+                            <div class="product-meta-row">
+                                <span class="product-category-label">@p.ProductType • @p.Brand</span>
+                                <span class="product-stock-inline">
+                                    @if (p.IsOutOfStock)
+                                    {
+                                        <span class="stock-dot stock-out"></span>
+                                        <span class="text-muted">Под заказ</span>
+                                    }
+                                    else if (p.HasLowStockDiscount)
+                                    {
+                                        <span class="stock-dot stock-low"></span>
+                                        <span class="text-danger fw-semibold">Осталось @(p.StockQuantity)</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="stock-dot stock-in"></span>
+                                        <span class="text-success">В наличии</span>
+                                    }
+                                </span>
+                            </div>
+
+                            <a href="/Catalog/Details/@p.Id" class="product-title" title="@p.Name">
+                                @p.Name
+                            </a>
+
+                            <div class="product-rating-row">
+                                @if (p.ReviewsCount > 0)
+                                {
+                                    <i class="fas fa-star text-warning"></i>
+                                    <span class="fw-semibold text-dark">@p.AverageRating</span>
+                                    <span class="text-muted">(@p.ReviewsCount)</span>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">Нет отзывов</span>
+                                }
+                            </div>
+
+                            <div class="product-snippet d-none d-xl-block">
+                                @p.ShortDescription
+                            </div>
+
+                            <div class="price-container">
+                                @if (p.HasLowStockDiscount)
+                                {
+                                    <div class="d-flex align-items-baseline flex-wrap gap-1">
+                                        <span class="price-discounted">@p.EffectivePrice.ToString("N0") ₽</span>
+                                        <span class="price-old">@p.Price.ToString("N0") ₽</span>
+                                    </div>
+                                }
+                                else
+                                {
+                                    <span class="price-regular">@p.Price.ToString("N0") ₽</span>
+                                }
+                            </div>
+
+                            @if (p.IsOutOfStock)
+                            {
+                                <button class="btn btn-outline-secondary btn-store-action w-100" onclick="addToWaitlistAjax(@p.Id)">
+                                    <i class="far fa-bell me-1"></i> <span class="d-none d-sm-inline">Сообщить</span><span class="d-sm-none">Ждать</span>
+                                </button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-card-cart btn-store-action w-100" onclick="addToCartAjax(@p.Id, 1)">
+                                    <i class="fas fa-bag-shopping me-1"></i> В корзину
+                                </button>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (Model.Count == 0)
+        {
+            <div class="text-center py-5 bg-white rounded-4 shadow-sm border">
+                <i class="fas fa-box-open display-4 text-muted mb-3"></i>
+                <h4>Товары не найдены</h4>
+                <p class="text-muted mb-4">Попробуйте изменить параметры фильтрации или сбросить фильтры каталога.</p>
+                <a href="/Catalog" class="btn btn-primary btn-store-action px-4">Сбросить фильтры</a>
+            </div>
+        }
+
+        @if (totalPages > 1)
+        {
+            <nav aria-label="Навигация по страницам каталога" class="mt-4 d-flex justify-content-center">
+                <ul class="pagination pagination-sm shadow-sm mb-0">
+                    @for (int i = 1; i <= totalPages; i++)
+                    {
+                        <li class="page-item @(i == currentPage ? "active" : "")">
+                            <a class="page-link" href="@BuildUrl(page: i)">@i</a>
+                        </li>
+                    }
+                </ul>
+            </nav>
+        }
+    </div>
+</div>
+
+<div class="offcanvas offcanvas-start" tabindex="-1" id="mobileFiltersOffcanvas" aria-labelledby="mobileFiltersLabel">
+    <div class="offcanvas-header border-bottom">
+        <h5 class="offcanvas-title fw-bold" id="mobileFiltersLabel">
+            <i class="fas fa-sliders text-primary me-2"></i>Фильтры каталога
+        </h5>
+        <button type="button" class="btn-close shadow-none" data-bs-dismiss="offcanvas" aria-label="Закрыть"></button>
+    </div>
+    <div class="offcanvas-body p-0 d-flex flex-column">
+        <partial name="_CatalogFilterForm" view-data='new ViewDataDictionary(ViewData) { { "FilterPrefix", "mob_" } }' />
+    </div>
+</div>
+
+<div id="catalogRecentlyViewed"></div>
+
+@section Scripts {
+<script>
+    function toggleFilterExtra(btn, selector, showLabel, hideLabel) {
+        const form = btn.closest('form');
+        if (!form) return;
+        const items = form.querySelectorAll(selector);
+        const expanded = btn.dataset.expanded === 'true';
+        items.forEach(el => el.classList.toggle('filter-extra-collapsed', expanded));
+        btn.dataset.expanded = expanded ? 'false' : 'true';
+        btn.textContent = expanded ? showLabel : hideLabel;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (typeof renderRecentlyViewed === 'function') {
+            renderRecentlyViewed('catalogRecentlyViewed');
+        }
+
+        const forms = document.querySelectorAll('.catalog-filter-form');
+        let countTimer = null;
+
+        function updateSliderFill(wrap) {
+            const minRange = wrap.querySelector('.price-range-min');
+            const maxRange = wrap.querySelector('.price-range-max');
+            const fill = wrap.querySelector('.price-range-fill');
+            if (!minRange || !maxRange || !fill) return;
+
+            const minBound = parseFloat(wrap.dataset.sliderMin || '0');
+            const maxBound = parseFloat(wrap.dataset.sliderMax || '400000');
+            const span = Math.max(1, maxBound - minBound);
+            const val1 = parseFloat(minRange.value);
+            const val2 = parseFloat(maxRange.value);
+            const leftPct = Math.max(0, Math.min(100, ((val1 - minBound) / span) * 100));
+            const rightPct = Math.max(0, Math.min(100, ((val2 - minBound) / span) * 100));
+
+            fill.style.left = leftPct + '%';
+            fill.style.width = Math.max(0, rightPct - leftPct) + '%';
+        }
+
+        function applyFacetGroup(form, groupName, items) {
+            const countMap = new Map((items || []).map(x => [x.value.toLowerCase(), x.count]));
+            form.querySelectorAll(`[data-facet-group="${groupName}"]`).forEach(el => {
+                const val = (el.dataset.facetValue || '').toLowerCase();
+                const cnt = countMap.get(val) || 0;
+                const input = el.querySelector('input');
+                const cntEl = el.querySelector('[data-facet-count]');
+                if (cntEl) cntEl.textContent = cnt;
+
+                if (cnt <= 0) {
+                    if (input) {
+                        input.checked = false;
+                        input.disabled = true;
+                    }
+                    el.classList.add('d-none');
+                } else {
+                    if (input) input.disabled = false;
+                    el.classList.remove('d-none');
+                }
+            });
+        }
+
+        function refreshLiveCount(form) {
+            clearTimeout(countTimer);
+            countTimer = setTimeout(() => {
+                const params = new URLSearchParams(new FormData(form));
+                fetch('/Catalog/FilterFacets?' + params.toString())
+                    .then(r => r.json())
+                    .then(data => {
+                        const badge = form.querySelector('.filter-live-count');
+                        if (badge && typeof data.count === 'number') {
+                            badge.textContent = data.count;
+                        }
+                        const discEl = form.querySelector('[data-discounts-count]');
+                        if (discEl && typeof data.discountsCount === 'number') {
+                            discEl.textContent = data.discountsCount;
+                        }
+                        const stockEl = form.querySelector('[data-instock-count]');
+                        if (stockEl && typeof data.inStockCount === 'number') {
+                            stockEl.textContent = data.inStockCount;
+                        }
+                        applyFacetGroup(form, 'type', data.productTypes);
+                        applyFacetGroup(form, 'brand', data.brands);
+                        applyFacetGroup(form, 'year', data.years);
+                        applyFacetGroup(form, 'tag', data.tags);
+                    })
+                    .catch(() => {});
+            }, 120);
+        }
+
+        forms.forEach(form => {
+            const wrap = form.querySelector('.price-range-wrap');
+            const numMin = form.querySelector('.price-num-min');
+            const numMax = form.querySelector('.price-num-max');
+            const rangeMin = form.querySelector('.price-range-min');
+            const rangeMax = form.querySelector('.price-range-max');
+
+            if (wrap && rangeMin && rangeMax && numMin && numMax) {
+                updateSliderFill(wrap);
+
+                rangeMin.addEventListener('input', () => {
+                    if (parseInt(rangeMin.value, 10) > parseInt(rangeMax.value, 10)) {
+                        rangeMin.value = rangeMax.value;
+                    }
+                    numMin.value = rangeMin.value;
+                    updateSliderFill(wrap);
+                    refreshLiveCount(form);
+                });
+
+                rangeMax.addEventListener('input', () => {
+                    if (parseInt(rangeMax.value, 10) < parseInt(rangeMin.value, 10)) {
+                        rangeMax.value = rangeMin.value;
+                    }
+                    numMax.value = rangeMax.value;
+                    updateSliderFill(wrap);
+                    refreshLiveCount(form);
+                });
+
+                numMin.addEventListener('input', () => {
+                    const boundMin = parseInt(wrap.dataset.sliderMin || '0', 10);
+                    const boundMax = parseInt(wrap.dataset.sliderMax || '400000', 10);
+                    const v = numMin.value ? Math.max(boundMin, Math.min(boundMax, parseInt(numMin.value, 10))) : boundMin;
+                    rangeMin.value = v;
+                    updateSliderFill(wrap);
+                });
+
+                numMax.addEventListener('input', () => {
+                    const boundMin = parseInt(wrap.dataset.sliderMin || '0', 10);
+                    const boundMax = parseInt(wrap.dataset.sliderMax || '400000', 10);
+                    const v = numMax.value ? Math.max(boundMin, Math.min(boundMax, parseInt(numMax.value, 10))) : boundMax;
+                    rangeMax.value = v;
+                    updateSliderFill(wrap);
+                });
+
+                form.querySelectorAll('.price-preset-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const pMin = btn.dataset.min || '';
+                        const pMax = btn.dataset.max || '';
+                        numMin.value = pMin;
+                        numMax.value = pMax;
+                        rangeMin.value = pMin || wrap.dataset.sliderMin;
+                        rangeMax.value = pMax || wrap.dataset.sliderMax;
+                        updateSliderFill(wrap);
+                        refreshLiveCount(form);
+                    });
+                });
+            }
+
+            form.querySelectorAll('.filter-live-input').forEach(el => {
+                el.addEventListener('change', () => refreshLiveCount(form));
+                if (el.type === 'number') {
+                    el.addEventListener('input', () => refreshLiveCount(form));
+                }
+            });
+        });
+    });
+</script>
+}

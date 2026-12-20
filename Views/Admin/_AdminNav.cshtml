@@ -1,0 +1,77 @@
+@{
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "Index";
+    int pendingOrders = ViewBag.NavPendingOrders ?? 0;
+    int lowStock = ViewBag.NavLowStock ?? 0;
+    int unansweredReviews = ViewBag.NavUnansweredReviews ?? 0;
+    int openTickets = ViewBag.NavOpenTickets ?? 0;
+    int usersCount = ViewBag.NavUsersCount ?? 0;
+    bool isAdmin = User.IsInRole("Admin");
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-3">
+    <div>
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge @(isAdmin ? "bg-danger" : "bg-warning text-dark") rounded-2 px-2 py-1">
+                <i class="fas @(isAdmin ? "fa-user-gear" : "fa-shield-halved") me-1"></i>
+                @(isAdmin ? "Админка" : "Модерка")
+            </span>
+            <h1 class="h3 fw-bold mb-0">
+                @(isAdmin ? "Панель администратора" : "Кабинет модератора")
+            </h1>
+        </div>
+        <p class="text-muted small mb-0">
+            @(isAdmin
+                ? "Полное управление каталогом, заказами, отзывами, поддержкой и правами пользователей"
+                : "Модерация отзывов, обработка заказов, контроль складских остатков и поддержка клиентов")
+        </p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+        <a href="/Catalog" class="btn btn-outline-secondary btn-store-action btn-sm">
+            <i class="fas fa-store me-1"></i> На витрину
+        </a>
+        <a href="/Chat" class="btn btn-primary btn-store-action btn-sm">
+            <i class="fas fa-headset me-1"></i> Чат поддержки
+            @if (openTickets > 0)
+            {
+                <span class="badge bg-white text-primary ms-1">@openTickets</span>
+            }
+        </a>
+    </div>
+</div>
+
+<div class="card border-0 rounded-3 shadow-sm bg-white p-2 mb-4">
+    <div class="d-flex flex-wrap gap-2">
+        <a href="/Admin" class="btn btn-sm btn-store-action @(currentAction == "Index" ? "btn-dark" : "btn-light text-dark")">
+            <i class="fas fa-chart-line me-1"></i> Дашборд
+        </a>
+        <a href="/Admin/Orders" class="btn btn-sm btn-store-action @(currentAction == "Orders" ? "btn-dark" : "btn-light text-dark")">
+            <i class="fas fa-boxes-packing me-1"></i> Заказы
+            @if (pendingOrders > 0)
+            {
+                <span class="badge bg-warning text-dark ms-1">@pendingOrders</span>
+            }
+        </a>
+        <a href="/Admin/Products" class="btn btn-sm btn-store-action @(currentAction == "Products" ? "btn-dark" : "btn-light text-dark")">
+            <i class="fas fa-warehouse me-1"></i> Склад и товары
+            @if (lowStock > 0)
+            {
+                <span class="badge bg-danger text-white ms-1">@lowStock</span>
+            }
+        </a>
+        <a href="/Admin/Reviews" class="btn btn-sm btn-store-action @(currentAction == "Reviews" ? "btn-dark" : "btn-light text-dark")">
+            <i class="fas fa-comments me-1"></i> Модерация отзывов
+            @if (unansweredReviews > 0)
+            {
+                <span class="badge bg-primary text-white ms-1">@unansweredReviews</span>
+            }
+        </a>
+        <a href="/Admin/Users" class="btn btn-sm btn-store-action @(currentAction == "Users" ? (isAdmin ? "btn-danger" : "btn-dark") : (isAdmin ? "btn-light text-danger" : "btn-light text-dark"))">
+            <i class="fas fa-users-gear me-1"></i> Пользователи
+            @if (usersCount > 0)
+            {
+                <span class="badge bg-secondary-subtle text-dark ms-1">@usersCount</span>
+            }
+        </a>
+    </div>
+</div>

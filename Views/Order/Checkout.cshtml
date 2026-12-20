@@ -1,0 +1,256 @@
+@model OnlineStore.Models.ViewModels.CheckoutViewModel
+@{
+    ViewData["Title"] = "Оформление заказа";
+}
+
+<nav aria-label="breadcrumb" class="mb-3 mb-md-4">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="/Catalog" class="text-decoration-none text-muted">Каталог</a></li>
+        <li class="breadcrumb-item"><a href="/Cart" class="text-decoration-none text-muted">Корзина</a></li>
+        <li class="breadcrumb-item active text-dark fw-medium" aria-current="page">Оформление</li>
+    </ol>
+</nav>
+
+<div class="row g-3 g-lg-4">
+
+    <div class="col-lg-7">
+        <div class="card border-0 rounded-4 shadow-sm bg-white p-3 p-md-4">
+            <h1 class="h4 fw-bold mb-3 mb-md-4"><i class="fas fa-file-invoice text-primary me-2"></i>Данные доставки</h1>
+
+            <form asp-controller="Order" asp-action="Checkout" method="post">
+                @Html.AntiForgeryToken()
+
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+                <div class="mb-3">
+                    <label asp-for="CustomerName" class="form-label fw-semibold small">Имя и фамилия получателя *</label>
+                    <input asp-for="CustomerName" class="form-control" style="border-radius: var(--radius-md);" placeholder="Иван Морозов" />
+                    <span asp-validation-for="CustomerName" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label asp-for="CustomerPhone" class="form-label fw-semibold small">Контактный телефон *</label>
+                    <input asp-for="CustomerPhone" class="form-control" style="border-radius: var(--radius-md);" placeholder="+7 (999) 000-00-00" />
+                    <span asp-validation-for="CustomerPhone" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label fw-semibold small">Способ получения *</label>
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <div class="form-check p-3 border rounded-3 bg-light h-100">
+                                <input class="form-check-input" type="radio" asp-for="DeliveryMethod" id="del-courier" value="@OnlineStore.Models.Domain.DeliveryMethods.Courier" onchange="recalcCheckoutSummary()">
+                                <label class="form-check-label fw-semibold d-block" for="del-courier">
+                                    <i class="fas fa-truck-fast text-primary me-1"></i> Курьером до двери
+                                    <div class="small text-muted fw-normal mt-1">Бесплатно от 5 000 ₽ (иначе 490 ₽)</div>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="form-check p-3 border rounded-3 bg-light h-100">
+                                <input class="form-check-input" type="radio" asp-for="DeliveryMethod" id="del-pickup" value="@OnlineStore.Models.Domain.DeliveryMethods.Pickup" onchange="recalcCheckoutSummary()">
+                                <label class="form-check-label fw-semibold d-block" for="del-pickup">
+                                    <i class="fas fa-store text-success me-1"></i> Самовывоз из ПВЗ
+                                    <div class="small text-success fw-normal mt-1">Всегда бесплатно • Сегодня</div>
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-3 mb-md-4" id="shippingAddressBlock">
+                    <label asp-for="ShippingAddress" class="form-label fw-semibold small">Адрес доставки (город, улица, дом, квартира) *</label>
+                    <input asp-for="ShippingAddress" class="form-control" style="border-radius: var(--radius-md);" placeholder="г. Москва, ул. Арбат, д. 24, кв. 10" />
+                    <span asp-validation-for="ShippingAddress" class="text-danger small"></span>
+                </div>
+                <div class="alert alert-light border rounded-3 small d-none mb-3 mb-md-4" id="pickupPointInfo">
+                    <i class="fas fa-location-dot text-primary me-1"></i>
+                    <strong>Пункт выдачи ELECTROCORE:</strong> Москва, Пресненская наб., 12 (ежедневно 10:00–22:00).
+                </div>
+
+                <div class="mb-3 mb-md-4">
+                    <label asp-for="PromoCode" class="form-label fw-semibold small">Промокод на скидку или доставку</label>
+                    <div class="input-group">
+                        <input asp-for="PromoCode" id="checkoutPromoInput" class="form-control text-uppercase" style="border-radius: var(--radius-md) 0 0 var(--radius-md);" placeholder="Например: WELCOME10" />
+                        <button type="button" class="btn btn-outline-primary btn-store-action" onclick="applyCheckoutPromo()">Применить</button>
+                    </div>
+                    <div id="checkoutPromoStatus" class="small mt-1"></div>
+                    <span asp-validation-for="PromoCode" class="text-danger small"></span>
+                </div>
+
+                <div class="mb-3 mb-md-4">
+                    <label class="form-label fw-semibold small">Способ оплаты *</label>
+                    <div class="d-flex flex-column gap-2">
+                        <div class="form-check p-3 border rounded-3 bg-light">
+                            <input class="form-check-input" type="radio" asp-for="PaymentMethod" id="pay-card" value="Картой онлайн" checked>
+                            <label class="form-check-label fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-1 w-100" for="pay-card">
+                                <span><i class="fas fa-credit-card text-primary me-2"></i> Банковской картой онлайн</span>
+                                <span class="badge bg-white text-dark border">МИР / Visa / MC</span>
+                            </label>
+                        </div>
+                        <div class="form-check p-3 border rounded-3 bg-light">
+                            <input class="form-check-input" type="radio" asp-for="PaymentMethod" id="pay-sbp" value="СБП (Система быстрых платежей)">
+                            <label class="form-check-label fw-semibold d-flex flex-wrap justify-content-between align-items-center gap-1 w-100" for="pay-sbp">
+                                <span><i class="fas fa-qrcode text-success me-2"></i> СБП (по QR-коду без комиссии)</span>
+                                <span class="badge bg-success-subtle text-success">Мгновенно</span>
+                            </label>
+                        </div>
+                        <div class="form-check p-3 border rounded-3 bg-light">
+                            <input class="form-check-input" type="radio" asp-for="PaymentMethod" id="pay-cash" value="При получении курьеру">
+                            <label class="form-check-label fw-semibold" for="pay-cash">
+                                <i class="fas fa-hand-holding-dollar text-secondary me-2"></i> Оплата при получении (после осмотра)
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="Comment" class="form-label fw-semibold small">Комментарий (код домофона, удобное время)</label>
+                    <textarea asp-for="Comment" class="form-control" style="border-radius: var(--radius-md);" rows="2" placeholder="Например: позвонить за полчаса, код домофона #24"></textarea>
+                    <span asp-validation-for="Comment" class="text-danger small"></span>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-store-action w-100 py-3 shadow-sm">
+                    <i class="fas fa-check me-2"></i> Подтвердить и оформить заказ
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card border-0 rounded-4 shadow-sm bg-white p-3 p-md-4 sticky-top" style="top: 85px;">
+            <h4 class="h5 fw-bold mb-3">Состав заказа</h4>
+
+            @if (Model.Cart != null && Model.Cart.Items.Count > 0)
+            {
+                <div class="d-flex flex-column gap-3 mb-3 pb-3 border-bottom">
+                    @foreach (var item in Model.Cart.Items)
+                    {
+                        <div class="d-flex align-items-center justify-content-between gap-2">
+                            <div class="d-flex align-items-center gap-2">
+                                <img src="@item.ProductImage" alt="@item.ProductName" class="rounded p-1 bg-light border flex-shrink-0" style="width: 44px; height: 44px; object-fit: contain;" />
+                                <div class="overflow-hidden">
+                                    <div class="fw-semibold small text-truncate" style="max-width: 190px;">@item.ProductName</div>
+                                    <div class="text-muted small" style="font-size: 0.75rem;">@item.Quantity шт. × @item.UnitPrice.ToString("N0") ₽</div>
+                                </div>
+                            </div>
+                            <div class="fw-bold text-dark small text-nowrap">
+                                @item.TotalPrice.ToString("N0") ₽
+                            </div>
+                        </div>
+                    }
+                </div>
+
+                <div class="d-flex justify-content-between mb-2 small text-secondary">
+                    <span>Сумма покупок:</span>
+                    <span id="checkoutSubtotal">@Model.Cart.TotalAmount.ToString("N0") ₽</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2 small text-success d-none" id="checkoutDiscountRow">
+                    <span>Скидка по промокоду (<span id="checkoutDiscountCode"></span>):</span>
+                    <span class="fw-bold" id="checkoutDiscountValue">-0 ₽</span>
+                </div>
+                <div class="d-flex justify-content-between mb-3 small text-secondary">
+                    <span>Доставка:</span>
+                    <span id="checkoutShippingLabel" class="@(Model.Cart.ShippingCost == 0 ? "text-success fw-bold" : "fw-semibold text-dark")">
+                        @(Model.Cart.ShippingCost == 0 ? "Бесплатно" : $"{Model.Cart.ShippingCost:N0} ₽")
+                    </span>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-baseline pt-3 border-top">
+                    <span class="fw-bold fs-5">Итого:</span>
+                    <span class="display-6 fw-bold text-dark" id="checkoutGrandTotal">@((Model.Cart.TotalAmount + Model.Cart.ShippingCost).ToString("N0")) ₽</span>
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        const baseSubtotal = @((Model.Cart?.TotalAmount ?? 0).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        let checkoutDiscount = 0;
+        let checkoutFreeShipPromo = false;
+
+        function recalcCheckoutSummary() {
+            const isPickup = document.getElementById('del-pickup')?.checked;
+            const addrBlock = document.getElementById('shippingAddressBlock');
+            const pickupInfo = document.getElementById('pickupPointInfo');
+            const shipLabel = document.getElementById('checkoutShippingLabel');
+            const grandTotalEl = document.getElementById('checkoutGrandTotal');
+
+            if (addrBlock && pickupInfo) {
+                addrBlock.classList.toggle('d-none', isPickup);
+                pickupInfo.classList.toggle('d-none', !isPickup);
+            }
+
+            const afterDiscount = Math.max(0, baseSubtotal - checkoutDiscount);
+            const shipCost = (isPickup || checkoutFreeShipPromo || afterDiscount >= 5000) ? 0 : 490;
+            const total = afterDiscount + shipCost;
+
+            if (shipLabel) {
+                shipLabel.innerHTML = shipCost === 0
+                    ? '<span class="text-success fw-bold">Бесплатно</span>'
+                    : formatRub(shipCost);
+            }
+            if (grandTotalEl) {
+                grandTotalEl.textContent = formatRub(total);
+            }
+        }
+
+        function applyCheckoutPromo(silent = false) {
+            const input = document.getElementById('checkoutPromoInput');
+            const statusEl = document.getElementById('checkoutPromoStatus');
+            const code = (input?.value || '').trim();
+
+            if (!code) {
+                checkoutDiscount = 0;
+                checkoutFreeShipPromo = false;
+                document.getElementById('checkoutDiscountRow')?.classList.add('d-none');
+                if (statusEl) statusEl.innerHTML = '';
+                recalcCheckoutSummary();
+                return;
+            }
+
+            const fd = new FormData();
+            fd.append('code', code);
+
+            secureFetch('/Cart/ApplyPromo', { method: 'POST', body: fd })
+                .then(r => r.json())
+                .then(data => {
+                    const discRow = document.getElementById('checkoutDiscountRow');
+                    const discCode = document.getElementById('checkoutDiscountCode');
+                    const discVal = document.getElementById('checkoutDiscountValue');
+
+                    if (data.success) {
+                        checkoutDiscount = data.discountAmount || 0;
+                        checkoutFreeShipPromo = !!data.freeShipping;
+                        if (checkoutDiscount > 0) {
+                            discRow?.classList.remove('d-none');
+                            if (discCode) discCode.textContent = data.code;
+                            if (discVal) discVal.textContent = '-' + formatRub(checkoutDiscount);
+                        } else {
+                            discRow?.classList.add('d-none');
+                        }
+                        if (statusEl) statusEl.innerHTML = `<span class="text-success"><i class="fas fa-check-circle me-1"></i>${escapeHtml(data.message)}</span>`;
+                        if (!silent) showToast(data.message, 'success');
+                    } else {
+                        checkoutDiscount = 0;
+                        checkoutFreeShipPromo = false;
+                        discRow?.classList.add('d-none');
+                        if (statusEl) statusEl.innerHTML = `<span class="text-danger">${escapeHtml(data.message)}</span>`;
+                        if (!silent) showToast(data.message, 'danger');
+                    }
+                    recalcCheckoutSummary();
+                });
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            recalcCheckoutSummary();
+            const prefilledPromo = document.getElementById('checkoutPromoInput')?.value?.trim();
+            if (prefilledPromo) {
+                applyCheckoutPromo(true);
+            }
+        });
+    </script>
+}

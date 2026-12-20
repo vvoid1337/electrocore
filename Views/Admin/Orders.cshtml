@@ -1,0 +1,245 @@
+@model List<OnlineStore.CQRS.Queries.OrderDto>
+@using OnlineStore.Models.Domain
+@{
+    ViewData["Title"] = "Управление заказами";
+    var currentStatus = ViewBag.CurrentStatus as string ?? "Все";
+    var search = ViewBag.Search as string ?? "";
+    var allStatuses = ViewBag.AllStatuses as string[] ?? Array.Empty<string>();
+    var statusCounts = ViewBag.StatusCounts as Dictionary<string, int> ?? new Dictionary<string, int>();
+    int totalOrdersCount = ViewBag.TotalOrdersCount ?? Model.Count;
+}
+
+<partial name="_AdminNav" />
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+
+    <div class="d-flex flex-wrap gap-2">
+        <a href="/Admin/Orders?search=@Uri.EscapeDataString(search)" class="btn btn-sm @(currentStatus == "Все" ? "btn-dark" : "btn-outline-secondary") btn-store-action">
+            Все (@totalOrdersCount)
+        </a>
+        @foreach (var s in allStatuses)
+        {
+            var cnt = statusCounts.TryGetValue(s, out var c) ? c : 0;
+            <a href="/Admin/Orders?status=@Uri.EscapeDataString(s)&search=@Uri.EscapeDataString(search)" class="btn btn-sm @(currentStatus == s ? "btn-primary" : "btn-outline-secondary") btn-store-action">
+                @s (@cnt)
+            </a>
+        }
+    </div>
+
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <form method="get" action="/Admin/Orders" class="d-flex gap-2" style="min-width: 280px;">
+            @if (currentStatus != "Все")
+            {
+                <input type="hidden" name="status" value="@currentStatus" />
+            }
+            <input type="search" name="search" value="@search" class="form-control form-control-sm" placeholder="Номер, клиент, телефон, адрес..." style="border-radius: var(--radius-md);" />
+            <button type="submit" class="btn btn-sm btn-primary btn-store-action">Найти</button>
+            @if (!string.IsNullOrEmpty(search))
+            {
+                <a href="/Admin/Orders?status=@Uri.EscapeDataString(currentStatus)" class="btn btn-sm btn-outline-secondary btn-store-action">Сброс</a>
+            }
+        </form>
+        <a href="/Admin/ExportOrdersCsv?status=@Uri.EscapeDataString(currentStatus)&search=@Uri.EscapeDataString(search)" class="btn btn-sm btn-outline-success btn-store-action text-nowrap">
+            <i class="fas fa-file-csv me-1"></i> Экспорт CSV
+        </a>
+    </div>
+</div>
+
+<div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden p-3">
+    @if (Model.Count == 0)
+    {
+        <div class="text-center py-5 text-muted">
+            <i class="fas fa-box-open fs-1 mb-2"></i>
+            <p class="mb-0">Заказов по заданному фильтру не найдено.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th>Заказ</th>
+                        <th>Клиент и контакт</th>
+                        <th>Адрес и заметка</th>
+                        <th>Сумма и состав</th>
+                        <th style="min-width: 240px;">Изменить статус</th>
+                        <th>Действия</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in Model)
+                    {
+                        <tr>
+                            <td>
+                                <a href="/Order/Details/@o.Id" class="fw-bold text-primary text-decoration-none">@o.OrderNumber</a>
+                                <div class="small text-muted">@o.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</div>
+                                <span class="badge bg-light text-secondary border mt-1" style="font-size: 0.68rem;">@o.PaymentMethod</span>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark">@o.CustomerName</div>
+                                <div class="small text-muted">@o.CustomerPhone</div>
+                            </td>
+                            <td>
+                                <div class="small fw-semibold" style="max-width: 260px;">@o.ShippingAddress</div>
+                                @if (!string.IsNullOrEmpty(o.Comment))
+                                {
+                                    <div class="text-muted mt-1" style="font-size: 0.75rem;">
+                                        <i class="fas fa-note-sticky me-1"></i>@o.Comment
+                                    </div>
+                                }
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark">@o.TotalAmount.ToString("N0") ₽</div>
+                                <div class="small text-muted">@o.Items.Sum(i => i.Quantity) шт. (@o.Items.Count поз.)</div>
+                                <div class="small text-secondary text-truncate" style="max-width: 220px;" title="@string.Join(", ", o.Items.Select(i => i.ProductName))">
+                                    @string.Join(", ", o.Items.Select(i => i.ProductName))
+                                </div>
+                            </td>
+                            <td>
+                                <form asp-controller="Admin" asp-action="UpdateOrderStatus" method="post" class="d-flex gap-2">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@o.Id" />
+                                    <input type="hidden" name="returnStatus" value="@currentStatus" />
+                                    <input type="hidden" name="returnSearch" value="@search" />
+                                    <select name="status" class="form-select form-select-sm" style="border-radius: var(--radius-md);">
+                                        @foreach (var st in allStatuses)
+                                        {
+                                            <option value="@st" selected="@(st == o.Status)">@st</option>
+                                        }
+                                    </select>
+                                    <button type="submit" class="btn btn-sm btn-outline-primary btn-store-action">OK</button>
+                                </form>
+                            </td>
+                            <td>
+                                <div class="d-flex align-items-center gap-2">
+                                    <a href="/Chat?order=@Uri.EscapeDataString(o.OrderNumber)" class="btn btn-sm btn-outline-primary btn-store-action" title="Открыть чат по заказу">
+                                        <i class="fas fa-headset"></i>
+                                    </a>
+                                    <button type="button" class="btn btn-sm btn-outline-primary btn-store-action"
+                                            title="Редактировать заказ"
+                                            data-id="@o.Id"
+                                            data-number="@o.OrderNumber"
+                                            data-name="@o.CustomerName"
+                                            data-phone="@o.CustomerPhone"
+                                            data-address="@o.ShippingAddress"
+                                            data-delivery="@o.DeliveryMethod"
+                                            data-payment="@o.PaymentMethod"
+                                            data-comment="@(o.Comment ?? "")"
+                                            data-status="@o.Status"
+                                            onclick="openEditOrderModal(this)">
+                                        <i class="fas fa-pen"></i>
+                                    </button>
+                                    <a href="/Order/Details/@o.Id" class="btn btn-sm btn-outline-secondary btn-store-action" title="Детали заказа">
+                                        <i class="fas fa-eye"></i>
+                                    </a>
+                                    <form asp-controller="Admin" asp-action="DeleteOrder" method="post" onsubmit="return confirmFormSubmit(event, this, 'Удалить заказ?', 'Заказ @o.OrderNumber будет удалён без возможности восстановления.');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@o.Id" />
+                                        <input type="hidden" name="returnStatus" value="@currentStatus" />
+                                        <input type="hidden" name="returnSearch" value="@search" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger btn-store-action" title="Удалить заказ">
+                                            <i class="fas fa-trash-can"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
+<div class="modal fade" id="editOrderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content border-0 rounded-4 shadow">
+            <form asp-controller="Admin" asp-action="EditOrder" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="Id" id="editOrdId" />
+                <input type="hidden" name="returnStatus" value="@currentStatus" />
+                <input type="hidden" name="returnSearch" value="@search" />
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold">
+                        <i class="fas fa-pen text-primary me-2"></i>Редактирование заказа <span id="editOrdNumber" class="text-primary"></span>
+                    </h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Имя получателя *</label>
+                            <input type="text" name="CustomerName" id="editOrdName" class="form-control form-control-sm" required minlength="2" maxlength="100" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Телефон *</label>
+                            <input type="text" name="CustomerPhone" id="editOrdPhone" class="form-control form-control-sm" required minlength="5" maxlength="30" />
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Способ доставки *</label>
+                            <select name="DeliveryMethod" id="editOrdDelivery" class="form-select form-select-sm">
+                                <option value="@DeliveryMethods.Courier">@DeliveryMethods.Courier</option>
+                                <option value="@DeliveryMethods.Pickup">@DeliveryMethods.Pickup</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold">Способ оплаты *</label>
+                            <select name="PaymentMethod" id="editOrdPayment" class="form-select form-select-sm">
+                                <option value="Картой онлайн">Картой онлайн</option>
+                                <option value="СБП (Система быстрых платежей)">СБП (Система быстрых платежей)</option>
+                                <option value="При получении курьеру">При получении курьеру</option>
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold">Адрес доставки *</label>
+                            <input type="text" name="ShippingAddress" id="editOrdAddress" class="form-control form-control-sm" required minlength="3" maxlength="250" />
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold">Статус заказа *</label>
+                            <select name="Status" id="editOrdStatus" class="form-select form-select-sm">
+                                @foreach (var st in allStatuses)
+                                {
+                                    <option value="@st">@st</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold">Комментарий к заказу</label>
+                            <textarea name="Comment" id="editOrdComment" class="form-control form-control-sm" rows="2" maxlength="500"></textarea>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-store-action" data-bs-dismiss="modal">Отмена</button>
+                    <button type="submit" class="btn btn-sm btn-primary btn-store-action px-4">Сохранить изменения</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function openEditOrderModal(btn) {
+        document.getElementById('editOrdId').value = btn.dataset.id;
+        document.getElementById('editOrdNumber').textContent = btn.dataset.number || '';
+        document.getElementById('editOrdName').value = btn.dataset.name || '';
+        document.getElementById('editOrdPhone').value = btn.dataset.phone || '';
+        document.getElementById('editOrdAddress').value = btn.dataset.address || '';
+        document.getElementById('editOrdDelivery').value = btn.dataset.delivery || '@DeliveryMethods.Courier';
+
+        const paySel = document.getElementById('editOrdPayment');
+        const payVal = btn.dataset.payment || '';
+        if (!Array.from(paySel.options).some(o => o.value === payVal) && payVal) {
+            paySel.add(new Option(payVal, payVal));
+        }
+        paySel.value = payVal;
+
+        document.getElementById('editOrdStatus').value = btn.dataset.status || '@OrderStatus.New';
+        document.getElementById('editOrdComment').value = btn.dataset.comment || '';
+
+        new bootstrap.Modal(document.getElementById('editOrderModal')).show();
+    }
+</script>
+}

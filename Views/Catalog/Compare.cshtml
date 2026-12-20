@@ -1,0 +1,342 @@
+@using OnlineStore.Models.Domain
+@model OnlineStore.CQRS.Queries.ComparisonPageDto
+@{
+    ViewData["Title"] = "Сравнение характеристик устройств";
+    var activeGroup = Model.ActiveGroup;
+    var products = activeGroup?.Products ?? new List<OnlineStore.CQRS.Queries.ProductDto>();
+    var allSpecKeys = products.SelectMany(p => p.Specifications.Keys).Distinct().ToList();
+    var minEffectivePrice = products.Count >= 2 ? products.Min(p => p.EffectivePrice) : 0m;
+    var hasPriceDiff = products.Count >= 2 && products.Select(p => p.EffectivePrice).Distinct().Count() > 1;
+    var maxRating = products.Count >= 2 ? products.Max(p => p.AverageRating) : 0.0;
+    var hasRatingDiff = products.Count >= 2 && products.Select(p => p.AverageRating).Distinct().Count() > 1;
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+    <div>
+        <h1 class="h3 fw-bold mb-1"><i class="fas fa-scale-balanced text-primary me-2"></i>Сравнение товаров</h1>
+        <p class="text-muted small mb-0">
+            Устройства разделяются по типу (телефон с телефоном, наушники с наушниками и т.д.)
+        </p>
+    </div>
+    @if (activeGroup != null)
+    {
+        <div class="d-flex flex-wrap align-items-center gap-2 gap-md-3">
+            @if (products.Count >= 2)
+            {
+                <div class="d-flex align-items-center gap-2 bg-white border rounded-3 px-2 py-1 shadow-sm">
+                    <div class="form-check form-switch mb-0">
+                        <input class="form-check-input" type="checkbox" role="switch" id="onlyDiffToggle" onchange="toggleCompareDifferences(this.checked)">
+                        <label class="form-check-label small fw-semibold" for="onlyDiffToggle">Выделить различия</label>
+                    </div>
+                    <span id="compareDiffStatus" class="badge bg-light text-secondary border" style="font-size: 0.72rem;"></span>
+                </div>
+            }
+            <form asp-controller="Catalog" asp-action="ClearComparison" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="type" value="@activeGroup.ProductType" />
+                <button type="submit" class="btn btn-outline-danger btn-store-action btn-sm">
+                    <i class="fas fa-trash me-1"></i> Очистить «@activeGroup.ProductType»
+                </button>
+            </form>
+            @if (Model.Groups.Count > 1)
+            {
+                <form asp-controller="Catalog" asp-action="ClearComparison" method="post" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-outline-secondary btn-store-action btn-sm">
+                        Очистить всё (@Model.TotalCount)
+                    </button>
+                </form>
+            }
+        </div>
+    }
+</div>
+
+@if (Model.Groups.Count > 0 && activeGroup != null)
+{
+    <div class="category-scroll-container mb-3">
+        <div class="category-filter-toolbar">
+            @foreach (var grp in Model.Groups)
+            {
+                var isActive = grp.ProductType.Equals(activeGroup.ProductType, StringComparison.OrdinalIgnoreCase);
+                <a href="/Catalog/Compare?type=@Uri.EscapeDataString(grp.ProductType)"
+                   class="category-chip @(isActive ? "active" : "")">
+                    <i class="fas @ProductTypes.GetIcon(grp.ProductType)"></i>
+                    <span>@grp.ProductType</span>
+                    <span class="badge @(isActive ? "bg-white text-dark" : "bg-light text-secondary border") rounded-pill ms-1">@grp.Products.Count / 4</span>
+                </a>
+            }
+        </div>
+    </div>
+
+    @if (products.Count == 1)
+    {
+        <div class="alert alert-info border-0 shadow-sm rounded-3 d-flex align-items-center gap-2 py-2 px-3 mb-3">
+            <i class="fas fa-circle-info text-primary fs-5"></i>
+            <span class="small">
+                В группе <strong>«@activeGroup.ProductType»</strong> сейчас только 1 устройство. Добавьте ещё хотя бы одно из списка ниже (или из каталога), чтобы сравнить характеристики.
+            </span>
+        </div>
+    }
+
+    <div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden p-2 p-sm-3 mb-4">
+        <div class="compare-table-wrapper table-responsive">
+            <table class="table table-bordered align-middle mb-0 text-center compare-table" style="border-color: var(--border);">
+                <thead class="table-light">
+                    <tr>
+                        <th class="compare-col-sticky text-start bg-light fw-bold text-secondary" style="min-width: 165px; width: 20%;">
+                            <span class="d-flex align-items-center gap-2">
+                                <i class="fas fa-list-check text-primary"></i> Параметр
+                            </span>
+                            <div class="small fw-normal text-muted mt-1">@activeGroup.ProductType</div>
+                        </th>
+                        @foreach (var p in products)
+                        {
+                            var isBestPrice = hasPriceDiff && p.EffectivePrice == minEffectivePrice;
+                            <th style="min-width: 200px; width: @(80 / Math.Max(1, products.Count))%;">
+                                <div class="compare-header-item position-relative p-2">
+                                    <button class="compare-remove-btn"
+                                            onclick="removeFromCompareAndStay(@p.Id, '@Html.Raw(Uri.EscapeDataString(activeGroup.ProductType))', @products.Count)"
+                                            title="Удалить из сравнения"
+                                            aria-label="Удалить">
+                                        <i class="fas fa-xmark"></i>
+                                    </button>
+                                    <a href="/Catalog/Details/@p.Id" class="text-decoration-none d-block">
+                                        <img src="@p.ImageUrl" alt="@p.Name" class="img-fluid rounded mb-2" style="max-height: 96px; object-fit: contain;" />
+                                        <div class="fw-bold text-dark small text-truncate-2" style="min-height: 2.2rem; font-size: 0.825rem; line-height: 1.25;">@p.Name</div>
+                                    </a>
+                                    <div class="my-2">
+                                        @if (p.HasLowStockDiscount)
+                                        {
+                                            <div class="fw-bold text-danger fs-6">@p.EffectivePrice.ToString("N0") ₽</div>
+                                            <div class="small text-muted text-decoration-line-through" style="font-size: 0.725rem;">@p.Price.ToString("N0") ₽</div>
+                                        }
+                                        else
+                                        {
+                                            <div class="fw-bold text-dark fs-6">@p.Price.ToString("N0") ₽</div>
+                                        }
+                                        @if (isBestPrice)
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle mt-1" style="font-size: 0.65rem;">
+                                                <i class="fas fa-check me-1"></i>Лучшая цена
+                                            </span>
+                                        }
+                                    </div>
+                                    @if (p.IsOutOfStock)
+                                    {
+                                        <button class="btn btn-outline-secondary btn-sm btn-store-action w-100" onclick="addToWaitlistAjax(@p.Id)">
+                                            <i class="far fa-bell me-1"></i> Ждать
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-primary btn-sm btn-store-action w-100" onclick="addToCartAjax(@p.Id, 1)">
+                                            <i class="fas fa-bag-shopping me-1"></i> В корзину
+                                        </button>
+                                    }
+                                </div>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="compare-col-sticky text-start fw-semibold text-secondary bg-light">Бренд</td>
+                        @foreach (var p in products)
+                        {
+                            <td class="small fw-medium">@p.Brand</td>
+                        }
+                    </tr>
+                    <tr>
+                        <td class="compare-col-sticky text-start fw-semibold text-secondary bg-light">Год выхода</td>
+                        @foreach (var p in products)
+                        {
+                            <td class="small">@p.ReleaseYear</td>
+                        }
+                    </tr>
+                    <tr>
+                        <td class="compare-col-sticky text-start fw-semibold text-secondary bg-light">Гарантия</td>
+                        @foreach (var p in products)
+                        {
+                            <td class="small">@p.WarrantyMonths мес.</td>
+                        }
+                    </tr>
+                    <tr>
+                        <td class="compare-col-sticky text-start fw-semibold text-secondary bg-light">Рейтинг</td>
+                        @foreach (var p in products)
+                        {
+                            var isBestRating = hasRatingDiff && p.AverageRating == maxRating;
+                            <td class="small" data-compare-val="@p.AverageRating.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)">
+                                <span class="text-warning fw-semibold"><i class="fas fa-star me-1"></i>@p.AverageRating</span>
+                                <span class="text-muted">(@p.ReviewsCount)</span>
+                                @if (isBestRating)
+                                {
+                                    <div><span class="badge bg-warning-subtle text-warning-emphasis border mt-1" style="font-size: 0.62rem;">Топ рейтинг</span></div>
+                                }
+                            </td>
+                        }
+                    </tr>
+                    <tr>
+                        <td class="compare-col-sticky text-start fw-semibold text-secondary bg-light">Наличие</td>
+                        @foreach (var p in products)
+                        {
+                            var stockCompareKey = p.IsOutOfStock ? "Под заказ" : (p.HasLowStockDiscount ? "Скидка -30%" : "В наличии");
+                            <td class="small" data-compare-val="@stockCompareKey">
+                                @if (p.IsOutOfStock)
+                                {
+                                    <span class="text-danger fw-semibold">Под заказ</span>
+                                }
+                                else if (p.HasLowStockDiscount)
+                                {
+                                    <span class="text-warning-emphasis fw-semibold">Осталось @p.StockQuantity шт. (-30%)</span>
+                                }
+                                else
+                                {
+                                    <span class="text-success fw-semibold">В наличии (@p.StockQuantity шт.)</span>
+                                }
+                            </td>
+                        }
+                    </tr>
+
+                    @foreach (var specKey in allSpecKeys)
+                    {
+                        <tr>
+                            <td class="compare-col-sticky text-start fw-semibold text-secondary bg-light">@specKey</td>
+                            @foreach (var p in products)
+                            {
+                                <td class="small">
+                                    @(p.Specifications.TryGetValue(specKey, out var val) ? val : "—")
+                                </td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    @if (products.Count < 4 && activeGroup.SuggestedProducts.Count > 0)
+    {
+        <div class="card border-0 rounded-4 shadow-sm bg-white p-3 p-md-4 mb-4">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h2 class="h5 fw-bold mb-0">
+                        <i class="fas fa-plus-circle text-primary me-2"></i>Добавить к сравнению ещё из «@activeGroup.ProductType»
+                    </h2>
+                    <p class="small text-muted mb-0">Только совместимые устройства одного типа (максимум 4 в группе)</p>
+                </div>
+                <a href="/Catalog?type=@Uri.EscapeDataString(activeGroup.ProductType)" class="btn btn-sm btn-outline-primary btn-store-action">
+                    Смотреть все «@activeGroup.ProductType»
+                </a>
+            </div>
+            <div class="row row-cols-2 row-cols-md-4 g-3">
+                @foreach (var sug in activeGroup.SuggestedProducts)
+                {
+                    <div class="col">
+                        <div class="border rounded-3 p-2 h-100 d-flex flex-column justify-content-between bg-light bg-opacity-50">
+                            <div>
+                                <a href="/Catalog/Details/@sug.Id" class="text-decoration-none d-block text-center mb-2">
+                                    <img src="@sug.ImageUrl" alt="@sug.Name" class="img-fluid rounded" style="height: 80px; object-fit: contain;" />
+                                </a>
+                                <a href="/Catalog/Details/@sug.Id" class="small fw-semibold text-dark text-decoration-none d-block text-truncate-2 mb-1" title="@sug.Name">
+                                    @sug.Name
+                                </a>
+                            </div>
+                            <div class="mt-2">
+                                <div class="fw-bold small mb-2 @(sug.HasLowStockDiscount ? "text-danger" : "text-dark")">
+                                    @sug.EffectivePrice.ToString("N0") ₽
+                                </div>
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-primary btn-store-action w-100"
+                                        onclick="addCompareAndStay(@sug.Id, '@Html.Raw(Uri.EscapeDataString(activeGroup.ProductType))')">
+                                    <i class="fas fa-scale-balanced me-1"></i> + Сравнить
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+}
+else
+{
+    <div class="text-center py-5 bg-white rounded-4 shadow-sm border">
+        <div class="d-inline-flex align-items-center justify-content-center bg-primary-subtle text-primary rounded-circle mb-3" style="width: 72px; height: 72px; font-size: 2rem;">
+            <i class="fas fa-scale-balanced"></i>
+        </div>
+        <h4 class="fw-bold">Список сравнения пуст</h4>
+        <p class="text-muted mb-4">Нажмите на значок весов <i class="fas fa-scale-balanced text-primary mx-1"></i> в карточке товара, чтобы сопоставить параметры устройств одного типа.</p>
+        <a href="/Catalog" class="btn btn-primary btn-store-action px-4 py-2">
+            <i class="fas fa-arrow-left me-1"></i> Перейти в каталог
+        </a>
+    </div>
+}
+
+@section Scripts {
+<script>
+    function toggleCompareDifferences(highlightDiff) {
+        const rows = document.querySelectorAll('.compare-table tbody tr');
+        const statusEl = document.getElementById('compareDiffStatus');
+        let sameCount = 0;
+        let diffCount = 0;
+
+        rows.forEach(row => {
+            row.style.display = '';
+            const cells = Array.from(row.querySelectorAll('td')).slice(1);
+            if (cells.length < 2) {
+                row.classList.remove('compare-row-diff', 'compare-row-same');
+                return;
+            }
+            const vals = cells.map(c => (c.dataset.compareVal !== undefined ? c.dataset.compareVal : c.textContent)
+                .trim()
+                .replace(/\s+/g, ' ')
+                .toLowerCase());
+            const allSame = vals.every(v => v === vals[0]);
+
+            if (allSame) {
+                sameCount++;
+                row.classList.remove('compare-row-diff');
+                row.classList.toggle('compare-row-same', highlightDiff);
+            } else {
+                diffCount++;
+                row.classList.remove('compare-row-same');
+                row.classList.toggle('compare-row-diff', highlightDiff);
+            }
+        });
+
+        if (statusEl) {
+            if (highlightDiff) {
+                statusEl.textContent = sameCount === 0
+                    ? `Все ${diffCount} параметров различаются`
+                    : `Выделены различия: ${diffCount} • Совпадают: ${sameCount}`;
+                statusEl.className = 'badge bg-primary-subtle text-primary border border-primary-subtle';
+            } else {
+                statusEl.textContent = `Совпадает: ${sameCount} • Отличается: ${diffCount}`;
+                statusEl.className = 'badge bg-light text-secondary border';
+            }
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        if (document.querySelectorAll('.compare-table tbody tr').length > 0) {
+            toggleCompareDifferences(false);
+        }
+    });
+
+    function addCompareAndStay(productId, encodedType) {
+        toggleCompareAjax(null, productId).then(() => {
+            window.location.href = '/Catalog/Compare?type=' + encodedType;
+        });
+    }
+
+    function removeFromCompareAndStay(productId, encodedType, currentGroupSize) {
+        toggleCompareAjax(null, productId).then(() => {
+            if (currentGroupSize <= 1) {
+                window.location.href = '/Catalog/Compare';
+            } else {
+                window.location.href = '/Catalog/Compare?type=' + encodedType;
+            }
+        });
+    }
+</script>
+}

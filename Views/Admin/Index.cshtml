@@ -1,0 +1,390 @@
+@model OnlineStore.Models.ViewModels.AdminDashboardViewModel
+@using System.Text.Json
+@{
+    ViewData["Title"] = "Панель управления магазином";
+    var unansweredReviews = Model.Reviews.Where(r => string.IsNullOrEmpty(r.ModeratorReply)).Take(4).ToList();
+    var recentTickets = Model.SupportMessages.OrderByDescending(m => m.Timestamp).Take(5).ToList();
+    var dailyLabelsJson = JsonSerializer.Serialize(ViewBag.ChartDailyLabels ?? new List<string>());
+    var dailyRevenueJson = JsonSerializer.Serialize(ViewBag.ChartDailyRevenue ?? new List<decimal>());
+    var dailyCountsJson = JsonSerializer.Serialize(ViewBag.ChartDailyCounts ?? new List<int>());
+    var catLabelsJson = JsonSerializer.Serialize(ViewBag.ChartCategoryLabels ?? new List<string>());
+    var catRevenueJson = JsonSerializer.Serialize(ViewBag.ChartCategoryRevenue ?? new List<decimal>());
+}
+
+<partial name="_AdminNav" />
+
+<div class="row row-cols-2 row-cols-md-3 row-cols-xl-6 g-3 mb-4">
+    <div class="col">
+        <div class="card border-0 rounded-3 shadow-sm bg-white p-3 h-100">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-3 bg-success-subtle text-success d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="fas fa-ruble-sign fs-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small text-truncate">Выручка</div>
+                    <div class="fw-bold fs-6 text-dark">@Model.TotalRevenue.ToString("N0") ₽</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card border-0 rounded-3 shadow-sm bg-white p-3 h-100">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-3 bg-primary-subtle text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="fas fa-box-archive fs-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small text-truncate">Всего заказов</div>
+                    <div class="fw-bold fs-6 text-dark">@Model.Orders.Count</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card border-0 rounded-3 shadow-sm bg-white p-3 h-100">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-3 bg-warning-subtle text-warning-emphasis d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="fas fa-clock fs-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small text-truncate">В обработке</div>
+                    <div class="fw-bold fs-6 text-dark">@Model.PendingOrdersCount</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card border-0 rounded-3 shadow-sm bg-white p-3 h-100">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-3 bg-danger-subtle text-danger d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="fas fa-fire fs-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small text-truncate">Мало на складе</div>
+                    <div class="fw-bold fs-6 text-dark">@Model.LowStockProducts.Count</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card border-0 rounded-3 shadow-sm bg-white p-3 h-100">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-3 bg-primary-subtle text-primary d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="fas fa-comments fs-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small text-truncate">Отзывы без ответа</div>
+                    <div class="fw-bold fs-6 text-dark">@Model.UnansweredReviewsCount</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="card border-0 rounded-3 shadow-sm bg-white p-3 h-100">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-3 bg-info-subtle text-info d-flex align-items-center justify-content-center flex-shrink-0" style="width: 44px; height: 44px;">
+                    <i class="fas fa-headset fs-5"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="text-muted small text-truncate">Открытых тикетов</div>
+                    <div class="fw-bold fs-6 text-dark">@Model.OpenSupportTicketsCount</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-8">
+        <div class="card border-0 rounded-4 shadow-sm bg-white p-4 h-100">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <div>
+                    <h4 class="h5 fw-bold mb-0"><i class="fas fa-chart-line text-primary me-2"></i>Динамика выручки за 10 дней</h4>
+                    <div class="small text-muted">Сумма подтверждённых и активных заказов по дням</div>
+                </div>
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle px-3 py-2">
+                    Средний чек: <strong>@Model.AverageOrderValue.ToString("N0") ₽</strong>
+                </span>
+            </div>
+            <div style="position: relative; height: 240px;">
+                <canvas id="revenueDailyChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-lg-4">
+        <div class="card border-0 rounded-4 shadow-sm bg-white p-4 h-100">
+            <h4 class="h5 fw-bold mb-1"><i class="fas fa-chart-pie text-success me-2"></i>Выручка по категориям</h4>
+            <div class="small text-muted mb-3">Доля товарных групп в обороте</div>
+            <div style="position: relative; height: 240px;">
+                <canvas id="categoryShareChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4 mb-4">
+    <div class="col-lg-6">
+        <div class="card border-0 rounded-4 shadow-sm bg-white p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="h5 fw-bold mb-0">
+                    <i class="fas fa-comments text-primary me-2"></i>Отзывы, ожидающие ответа
+                </h4>
+                <a href="/Admin/Reviews?filter=unanswered" class="small fw-bold text-primary text-decoration-none">Все отзывы →</a>
+            </div>
+
+            @if (unansweredReviews.Count == 0)
+            {
+                <div class="text-center py-4 text-muted">
+                    <i class="fas fa-circle-check text-success fs-2 mb-2"></i>
+                    <p class="small mb-0">На все отзывы уже даны официальные ответы!</p>
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-3">
+                    @foreach (var rev in unansweredReviews)
+                    {
+                        <div class="p-3 rounded-3 bg-light border">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <a href="/Catalog/Details/@rev.ProductId" class="fw-bold small text-dark text-decoration-none">@rev.ProductName</a>
+                                <span class="text-warning small">@rev.Rating ★</span>
+                            </div>
+                            <div class="small text-muted mb-2">@rev.UserName • @rev.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy")</div>
+                            <p class="small text-secondary mb-2">@rev.Comment</p>
+                            <form asp-controller="Admin" asp-action="ReplyReview" method="post" class="d-flex gap-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="reviewId" value="@rev.Id" />
+                                <input type="hidden" name="productId" value="@rev.ProductId" />
+                                <input type="hidden" name="returnTo" value="admin" />
+                                <input type="text" name="reply" class="form-control form-control-sm" placeholder="Быстрый ответ модератора..." required />
+                                <button type="submit" class="btn btn-sm btn-primary btn-store-action text-nowrap">Ответить</button>
+                            </form>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card border-0 rounded-4 shadow-sm bg-white p-4 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h4 class="h5 fw-bold mb-0">
+                    <i class="fas fa-headset text-info me-2"></i>Обращения в чат техподдержки
+                </h4>
+                <a href="/Chat" class="small fw-bold text-primary text-decoration-none">Открыть чат →</a>
+            </div>
+
+            @if (recentTickets.Count == 0)
+            {
+                <div class="text-center py-4 text-muted">
+                    <i class="far fa-comments fs-2 mb-2"></i>
+                    <p class="small mb-0">Обращений по заказам пока нет.</p>
+                </div>
+            }
+            else
+            {
+                <div class="d-flex flex-column gap-2">
+                    @foreach (var msg in recentTickets)
+                    {
+                        <div class="p-3 rounded-3 bg-light border d-flex justify-content-between align-items-start gap-3">
+                            <div class="min-w-0">
+                                <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle">@msg.RelatedOrderNumber</span>
+                                    <span class="fw-bold small text-dark">@msg.SenderName</span>
+                                    <span class="badge @(msg.IsResolved ? "bg-success-subtle text-success" : "bg-warning-subtle text-warning-emphasis")" style="font-size: 0.65rem;">
+                                        @(msg.IsResolved ? "Решён" : "Открыт")
+                                    </span>
+                                    <span class="small text-muted">@msg.Timestamp.ToLocalTime().ToString("dd.MM HH:mm")</span>
+                                </div>
+                                <div class="small text-secondary text-truncate">@msg.Message</div>
+                            </div>
+                            <a href="/Chat?order=@Uri.EscapeDataString(msg.RelatedOrderNumber ?? "")" class="btn btn-sm btn-outline-primary btn-store-action text-nowrap">
+                                Ответить
+                            </a>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 rounded-4 shadow-sm bg-white p-4 mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h4 class="h5 fw-bold text-danger mb-0">
+            <i class="fas fa-fire me-2"></i>Товары с авто-скидкой 30% или отсутствующие (Остаток &lt; 3 шт.)
+        </h4>
+        <span class="badge bg-danger rounded-2">@Model.LowStockProducts.Count позиции</span>
+    </div>
+    <p class="text-muted small">
+        Согласно бизнес-правилу, при остатке 1–2 шт. автоматически действует скидка 30%. Вы можете пополнить склад прямо здесь или перейти в раздел «Склад и товары».
+    </p>
+
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Товар</th>
+                    <th>Остаток</th>
+                    <th>Базовая цена</th>
+                    <th>Скидочная цена (-30%)</th>
+                    <th>Действие</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Model.LowStockProducts)
+                {
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <img src="@p.ImageUrl" style="width: 40px; height: 40px; object-fit: contain;" class="rounded p-1 bg-light border" />
+                                <a href="/Catalog/Details/@p.Id" class="fw-semibold small text-dark text-decoration-none">@p.Name</a>
+                            </div>
+                        </td>
+                        <td>
+                            <span class="badge @(p.IsOutOfStock ? "bg-secondary-subtle text-secondary" : "bg-warning-subtle text-warning-emphasis") border fs-6 rounded-2">@p.StockQuantity шт.</span>
+                        </td>
+                        <td>@p.Price.ToString("N0") ₽</td>
+                        <td class="fw-bold text-danger">@p.EffectivePrice.ToString("N0") ₽</td>
+                        <td>
+                            <form asp-controller="Admin" asp-action="UpdateStock" method="post" class="d-inline-flex gap-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@p.Id" />
+                                <input type="number" name="stock" value="@(p.StockQuantity + 5)" class="form-control form-control-sm" style="width: 80px;" min="0" />
+                                <button type="submit" class="btn btn-sm btn-outline-success btn-store-action">Пополнить (+5)</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 rounded-4 shadow-sm bg-white p-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h4 class="h5 fw-bold mb-0">Последние заказы</h4>
+        <a href="/Admin/Orders" class="small fw-bold text-primary text-decoration-none">Все заказы →</a>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table align-middle table-hover mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Номер</th>
+                    <th>Клиент</th>
+                    <th>Телефон</th>
+                    <th>Сумма</th>
+                    <th>Статус</th>
+                    <th>Действие</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var o in Model.Orders.Take(5))
+                {
+                    <tr>
+                        <td><a href="/Order/Details/@o.Id" class="fw-bold text-primary text-decoration-none">@o.OrderNumber</a></td>
+                        <td>@o.CustomerName</td>
+                        <td>@o.CustomerPhone</td>
+                        <td class="fw-bold">@o.TotalAmount.ToString("N0") ₽</td>
+                        <td>
+                            <span class="badge @(o.Status == "Доставлен" ? "bg-success-subtle text-success border border-success-subtle" : (o.Status == "Отменён" ? "bg-danger-subtle text-danger border border-danger-subtle" : "bg-primary-subtle text-primary border border-primary-subtle")) rounded-2">
+                                @o.Status
+                            </span>
+                        </td>
+                        <td>
+                            <div class="d-flex gap-2">
+                                <a href="/Order/Details/@o.Id" class="btn btn-sm btn-outline-secondary btn-store-action">Просмотр</a>
+                                <a href="/Chat?order=@Uri.EscapeDataString(o.OrderNumber)" class="btn btn-sm btn-outline-primary btn-store-action" title="Чат по заказу">
+                                    <i class="fas fa-comments"></i>
+                                </a>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@section Scripts {
+<script src="~/lib/chartjs/chart.umd.min.js" asp-append-version="true"></script>
+<script>
+    (function initAdminCharts() {
+        const dailyLabels = @Html.Raw(dailyLabelsJson);
+        const dailyRevenue = @Html.Raw(dailyRevenueJson);
+        const dailyCounts = @Html.Raw(dailyCountsJson);
+        const catLabels = @Html.Raw(catLabelsJson);
+        const catRevenue = @Html.Raw(catRevenueJson);
+
+        const revCtx = document.getElementById('revenueDailyChart');
+        if (revCtx && typeof Chart !== 'undefined') {
+            new Chart(revCtx, {
+                type: 'bar',
+                data: {
+                    labels: dailyLabels,
+                    datasets: [{
+                        label: 'Выручка, ₽',
+                        data: dailyRevenue,
+                        backgroundColor: 'rgba(37, 99, 235, 0.8)',
+                        borderRadius: 6,
+                        maxBarThickness: 32
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => `${new Intl.NumberFormat('ru-RU').format(ctx.parsed.y)} ₽ (заказов: ${dailyCounts[ctx.dataIndex] || 0})`
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: val => new Intl.NumberFormat('ru-RU').format(val) + ' ₽'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        const catCtx = document.getElementById('categoryShareChart');
+        if (catCtx && typeof Chart !== 'undefined') {
+            new Chart(catCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: catLabels,
+                    datasets: [{
+                        data: catRevenue,
+                        backgroundColor: ['#2563eb', '#059669', '#e11d48', '#d97706', '#7c3aed', '#0891b2'],
+                        borderWidth: 2,
+                        borderColor: '#ffffff'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: { boxWidth: 12, font: { size: 11 } }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: ctx => `${ctx.label}: ${new Intl.NumberFormat('ru-RU').format(ctx.parsed)} ₽`
+                            }
+                        }
+                    }
+                }
+            });
+        }
+    })();
+</script>
+}

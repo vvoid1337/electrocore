@@ -1,0 +1,198 @@
+@model OnlineStore.CQRS.Queries.OrderDto
+@using OnlineStore.Models.Domain
+@{
+    ViewData["Title"] = $"Детали заказа {Model.OrderNumber}";
+    bool canCancel = Model.Status == OrderStatus.New || Model.Status == OrderStatus.Processing || Model.Status == OrderStatus.Paid;
+    bool canPayNow = Model.Status == OrderStatus.New &&
+        (Model.PaymentMethod.Contains("онлайн", StringComparison.OrdinalIgnoreCase) || Model.PaymentMethod.Contains("СБП", StringComparison.OrdinalIgnoreCase));
+
+    var steps = new[]
+    {
+        (Status: OrderStatus.New, Label: "Оформлен", Icon: "fa-file-invoice"),
+        (Status: OrderStatus.Paid, Label: "Оплачен", Icon: "fa-credit-card"),
+        (Status: OrderStatus.Processing, Label: "Сборка", Icon: "fa-box-open"),
+        (Status: OrderStatus.Shipped, Label: "В пути", Icon: "fa-truck-fast"),
+        (Status: OrderStatus.Completed, Label: "Доставлен", Icon: "fa-circle-check")
+    };
+
+    int currentStepIndex = Model.Status switch
+    {
+        OrderStatus.New => 0,
+        OrderStatus.Paid => 1,
+        OrderStatus.Processing => 2,
+        OrderStatus.Shipped => 3,
+        OrderStatus.Completed => 4,
+        _ => -1
+    };
+}
+
+<nav aria-label="breadcrumb" class="mb-4 no-print">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="/Catalog" class="text-decoration-none text-muted">Каталог</a></li>
+        <li class="breadcrumb-item"><a href="/Order/MyOrders" class="text-decoration-none text-muted">Мои заказы</a></li>
+        <li class="breadcrumb-item active text-dark fw-medium" aria-current="page">@Model.OrderNumber</li>
+    </ol>
+</nav>
+
+<div class="card border-0 rounded-4 shadow-sm bg-white p-4 mb-4">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-4 pb-3 border-bottom gap-2">
+        <div>
+            <h1 class="h3 fw-bold mb-1">Заказ @Model.OrderNumber</h1>
+            <span class="small text-muted">Оформлен: @Model.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") • @Model.DeliveryMethod</span>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <span id="liveOrderStatusBadge" data-order-id="@Model.Id"
+                  class="badge @(Model.Status == OrderStatus.Cancelled ? "bg-danger-subtle text-danger border border-danger-subtle" : (Model.Status == OrderStatus.Completed ? "bg-success-subtle text-success border border-success-subtle" : "bg-primary-subtle text-primary border border-primary-subtle")) fs-6 px-3 py-2 rounded-2">
+                <i class="fas fa-truck me-1"></i> Статус: @Model.Status
+            </span>
+            <button type="button" class="btn btn-outline-secondary btn-sm btn-store-action no-print" onclick="window.print()">
+                <i class="fas fa-print me-1"></i> Чек / Печать
+            </button>
+        </div>
+    </div>
+
+    @if (Model.Status != OrderStatus.Cancelled)
+    {
+        <div class="p-3 bg-light rounded-3 border mb-4">
+            <div class="order-stepper">
+                @for (int i = 0; i < steps.Length; i++)
+                {
+                    var step = steps[i];
+                    var stateClass = i < currentStepIndex ? "completed" : (i == currentStepIndex ? "active" : "");
+                    <div class="order-step @stateClass">
+                        <div class="order-step-dot">
+                            <i class="fas @step.Icon"></i>
+                        </div>
+                        <div class="order-step-label">@step.Label</div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="alert alert-danger border-danger-subtle rounded-3 mb-4 d-flex align-items-center gap-2">
+            <i class="fas fa-ban fs-5"></i>
+            <div class="small fw-medium">Этот заказ был отменён. Все зарезервированные товары возвращены на склад.</div>
+        </div>
+    }
+
+    <div class="row g-4 mb-4">
+        <div class="col-md-4">
+            <div class="p-3 bg-light rounded-3 h-100 border">
+                <div class="fw-bold text-muted small mb-2"><i class="fas fa-user text-primary me-1"></i> Получатель:</div>
+                <div class="fw-bold text-dark">@Model.CustomerName</div>
+                <div class="small text-muted">@Model.CustomerPhone</div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="p-3 bg-light rounded-3 h-100 border">
+                <div class="fw-bold text-muted small mb-2"><i class="fas fa-location-dot text-primary me-1"></i> Адрес доставки:</div>
+                <div class="fw-semibold text-dark">@Model.ShippingAddress</div>
+                @if (!string.IsNullOrEmpty(Model.Comment))
+                {
+                    <div class="small text-muted mt-2">Заметка: @Model.Comment</div>
+                }
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="p-3 bg-light rounded-3 h-100 border">
+                <div class="fw-bold text-muted small mb-2"><i class="fas fa-credit-card text-primary me-1"></i> Оплата и итог:</div>
+                <div class="fw-semibold text-dark">@Model.PaymentMethod</div>
+                @if (Model.SubtotalAmount > 0)
+                {
+                    <div class="small text-muted mt-1">Товары: @Model.SubtotalAmount.ToString("N0") ₽</div>
+                }
+                @if (Model.DiscountAmount > 0)
+                {
+                    <div class="small text-success">Промокод @Model.PromoCode: -@Model.DiscountAmount.ToString("N0") ₽</div>
+                }
+                <div class="small text-muted">Доставка: @(Model.ShippingCost == 0 ? "Бесплатно" : $"{Model.ShippingCost:N0} ₽")</div>
+                <div class="display-6 fw-bold text-dark mt-2">@Model.TotalAmount.ToString("N0") ₽</div>
+            </div>
+        </div>
+    </div>
+
+    <h4 class="h5 fw-bold mb-3">Состав заказа</h4>
+    <div class="table-responsive mb-4">
+        <table class="table align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th>Товар</th>
+                    <th class="text-center">Цена</th>
+                    <th class="text-center">Количество</th>
+                    <th class="text-end">Итого</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var item in Model.Items)
+                {
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-3">
+                                <img src="@item.ProductImage" alt="@item.ProductName" class="rounded p-1 bg-light border" style="width: 50px; height: 50px; object-fit: contain;" />
+                                <a href="/Catalog/Details/@item.ProductId" class="fw-semibold text-dark text-decoration-none">
+                                    @item.ProductName
+                                </a>
+                            </div>
+                        </td>
+                        <td class="text-center">@item.UnitPrice.ToString("N0") ₽</td>
+                        <td class="text-center fw-bold">@item.Quantity шт.</td>
+                        <td class="text-end fw-bold text-dark">@item.TotalPrice.ToString("N0") ₽</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (Model.StatusHistory.Count > 0)
+    {
+        <div class="p-3 bg-light rounded-3 border mb-4">
+            <h6 class="fw-bold small text-secondary mb-2"><i class="fas fa-clock-rotate-left text-primary me-1"></i> История изменений статуса</h6>
+            <div class="d-flex flex-column gap-1">
+                @foreach (var h in Model.StatusHistory.OrderByDescending(x => x.ChangedAt))
+                {
+                    <div class="small d-flex flex-wrap justify-content-between gap-2">
+                        <span><strong>@h.Status</strong> — <span class="text-secondary">@h.Note</span></span>
+                        <span class="text-muted">@h.ChangedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 no-print">
+        <a href="/Order/MyOrders" class="btn btn-outline-secondary btn-store-action">
+            <i class="fas fa-arrow-left me-1"></i> К списку заказов
+        </a>
+        <div class="d-flex flex-wrap gap-2">
+            @if (canPayNow)
+            {
+                <a href="/Order/Payment?orderId=@Model.Id" class="btn btn-success btn-store-action">
+                    <i class="fas fa-credit-card me-1"></i> Оплатить сейчас
+                </a>
+            }
+            <form asp-controller="Order" asp-action="Repeat" method="post" class="d-inline">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" value="@Model.Id" />
+                <button type="submit" class="btn btn-outline-primary btn-store-action">
+                    <i class="fas fa-rotate-right me-1"></i> Повторить заказ
+                </button>
+            </form>
+            @if (canCancel)
+            {
+                <form asp-controller="Order" asp-action="Cancel" method="post" class="d-inline"
+                      onsubmit="return confirmFormSubmit(event, this, 'Отменить заказ?', 'Заказ @Model.OrderNumber будет отменён, а товары вернутся на склад.');">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <button type="submit" class="btn btn-outline-danger btn-store-action">
+                        <i class="fas fa-xmark me-1"></i> Отменить заказ
+                    </button>
+                </form>
+            }
+            <a href="/Chat?order=@Uri.EscapeDataString(Model.OrderNumber)" class="btn btn-primary btn-store-action">
+                <i class="fas fa-headset me-1"></i> Вопрос по заказу
+            </a>
+        </div>
+    </div>
+</div>

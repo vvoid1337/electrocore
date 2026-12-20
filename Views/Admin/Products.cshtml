@@ -1,0 +1,386 @@
+@model List<OnlineStore.CQRS.Queries.ProductDto>
+@{
+    ViewData["Title"] = "Управление складом и ценами";
+    var categories = ViewBag.Categories as List<string> ?? new List<string>();
+    var search = ViewBag.Search as string ?? "";
+    var selectedCategory = ViewBag.SelectedCategory as string ?? "Все";
+    var stockFilter = ViewBag.StockFilter as string ?? "all";
+    var availableImages = ViewBag.AvailableImages as List<string> ?? new List<string>();
+    int totalCount = ViewBag.TotalProductsCount ?? Model.Count;
+    int lowStockCount = ViewBag.LowStockCount ?? 0;
+    int outOfStockCount = ViewBag.OutOfStockCount ?? 0;
+    bool isAdmin = User.IsInRole("Admin");
+}
+
+<partial name="_AdminNav" />
+
+<div class="alert alert-light border rounded-3 shadow-sm mb-3 d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div class="small">
+        <i class="fas fa-circle-info text-primary me-2"></i>
+        <strong>Правило склада:</strong> при остатке <strong>1–2 шт.</strong> автоматически активируется <strong>скидка 30%</strong>; при <strong>0 шт.</strong> товар переходит в лист ожидания.
+    </div>
+    @if (isAdmin)
+    {
+        <button type="button" class="btn btn-sm btn-primary btn-store-action" data-bs-toggle="modal" data-bs-target="#createProductModal">
+            <i class="fas fa-plus me-1"></i> Добавить товар
+        </button>
+    }
+</div>
+
+<div class="card border-0 rounded-4 shadow-sm bg-white p-3 mb-3">
+    <form method="get" action="/Admin/Products" class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <input type="search" name="search" value="@search" class="form-control form-control-sm" placeholder="Поиск по названию, описанию или ID..." style="border-radius: var(--radius-md);" />
+        </div>
+        <div class="col-md-3">
+            <select name="category" class="form-select form-select-sm" style="border-radius: var(--radius-md);">
+                <option value="Все" selected="@(selectedCategory == "Все")">Все категории</option>
+                @foreach (var cat in categories)
+                {
+                    <option value="@cat" selected="@(selectedCategory == cat)">@cat</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-3">
+            <select name="stockFilter" class="form-select form-select-sm" style="border-radius: var(--radius-md);">
+                <option value="all" selected="@(stockFilter == "all")">Все остатки (@totalCount)</option>
+                <option value="in_stock" selected="@(stockFilter == "in_stock")">В достатке (≥ 3 шт.)</option>
+                <option value="low_stock" selected="@(stockFilter == "low_stock")">Авто-скидка -30% (@lowStockCount)</option>
+                <option value="out_of_stock" selected="@(stockFilter == "out_of_stock")">Нет в наличии (@outOfStockCount)</option>
+            </select>
+        </div>
+        <div class="col-md-2 d-flex gap-2">
+            <button type="submit" class="btn btn-sm btn-dark btn-store-action flex-grow-1">Применить</button>
+            @if (!string.IsNullOrEmpty(search) || selectedCategory != "Все" || stockFilter != "all")
+            {
+                <a href="/Admin/Products" class="btn btn-sm btn-outline-secondary btn-store-action" title="Сбросить">×</a>
+            }
+        </div>
+    </form>
+</div>
+
+<div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden p-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Товар</th>
+                    <th>Категория</th>
+                    <th>Базовая цена</th>
+                    <th>Цена для клиента</th>
+                    <th>Статус скидки</th>
+                    <th style="min-width: 210px;">Остаток на складе</th>
+                    @if (isAdmin)
+                    {
+                        <th class="text-end">Управление</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var p in Model)
+                {
+                    var specsLines = string.Join("\n", p.Specifications.Select(kv => $"{kv.Key}: {kv.Value}"));
+                    <tr>
+                        <td>
+                            <div class="d-flex align-items-center gap-3">
+                                <img src="@p.ImageUrl" alt="@p.Name" style="width: 48px; height: 48px; object-fit: contain;" class="rounded p-1 bg-light border flex-shrink-0" />
+                                <div>
+                                    <a href="/Catalog/Details/@p.Id" class="fw-bold text-dark text-decoration-none small">@p.Name</a>
+                                    <div class="text-muted small">
+                                        ID: @p.Id • EC-@p.Id.ToString("D5")
+                                        @if (p.IsFeatured)
+                                        {
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border ms-1" style="font-size: 0.62rem;">Хит</span>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </td>
+                        <td><span class="badge bg-light text-secondary border">@p.Category</span></td>
+                        <td>@p.Price.ToString("N0") ₽</td>
+                        <td>
+                            @if (p.HasLowStockDiscount)
+                            {
+                                <span class="fw-bold text-danger">@p.EffectivePrice.ToString("N0") ₽</span>
+                            }
+                            else
+                            {
+                                <span class="fw-semibold">@p.Price.ToString("N0") ₽</span>
+                            }
+                        </td>
+                        <td>
+                            @if (p.IsOutOfStock)
+                            {
+                                <span class="badge bg-secondary-subtle text-secondary border">Раскуплен (Waitlist)</span>
+                            }
+                            else if (p.HasLowStockDiscount)
+                            {
+                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">
+                                    <i class="fas fa-bolt me-1"></i> -30% (Мало на складе)
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success-subtle text-success border border-success-subtle">В наличии</span>
+                            }
+                        </td>
+                        <td>
+                            <form asp-controller="Admin" asp-action="UpdateStock" method="post" class="d-flex gap-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@p.Id" />
+                                <input type="hidden" name="search" value="@search" />
+                                <input type="hidden" name="category" value="@selectedCategory" />
+                                <input type="hidden" name="stockFilter" value="@stockFilter" />
+                                <input type="number" name="stock" value="@p.StockQuantity" class="form-control form-control-sm" style="width: 85px; border-radius: var(--radius-md);" min="0" />
+                                <button type="submit" class="btn btn-sm btn-outline-primary btn-store-action">Обновить</button>
+                            </form>
+                        </td>
+                        @if (isAdmin)
+                        {
+                            <td class="text-end text-nowrap">
+                                <button type="button" class="btn btn-sm btn-outline-secondary btn-store-action me-1"
+                                        title="Редактировать товар"
+                                        data-id="@p.Id"
+                                        data-name="@p.Name"
+                                        data-category="@p.Category"
+                                        data-brand="@p.Brand"
+                                        data-type="@p.ProductType"
+                                        data-year="@p.ReleaseYear"
+                                        data-warranty="@p.WarrantyMonths"
+                                        data-tags="@string.Join(", ", p.Tags)"
+                                        data-short="@p.ShortDescription"
+                                        data-full="@p.FullDescription"
+                                        data-price="@p.Price.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+                                        data-stock="@p.StockQuantity"
+                                        data-image="@p.ImageUrl"
+                                        data-featured="@p.IsFeatured.ToString().ToLower()"
+                                        data-specs="@specsLines"
+                                        onclick="openEditProductModal(this)">
+                                    <i class="fas fa-pen"></i>
+                                </button>
+                                <form asp-controller="Admin" asp-action="DeleteProduct" method="post" class="d-inline" onsubmit="return confirmFormSubmit(event, this, 'Удалить товар?', 'Товар будет удалён из каталога, корзин и избранного.');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger btn-store-action" title="Удалить товар">
+                                        <i class="fas fa-trash-can"></i>
+                                    </button>
+                                </form>
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (isAdmin)
+{
+
+    <div class="modal fade" id="createProductModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content border-0 rounded-4 shadow">
+                <form asp-controller="Admin" asp-action="CreateProduct" method="post">
+                    @Html.AntiForgeryToken()
+                    <div class="modal-header border-bottom">
+                        <h5 class="modal-title fw-bold"><i class="fas fa-plus-circle text-primary me-2"></i>Новый товар в каталог</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label small fw-semibold">Название товара</label>
+                                <input type="text" name="Name" class="form-control form-control-sm" required />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Категория</label>
+                                <input type="text" name="Category" list="categoryOptions" class="form-control form-control-sm" required />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Бренд</label>
+                                <input type="text" name="Brand" class="form-control form-control-sm" placeholder="Apple" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Тип устройства</label>
+                                <input type="text" name="ProductType" list="typeOptions" class="form-control form-control-sm" placeholder="Смартфоны" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Год выхода</label>
+                                <input type="number" name="ReleaseYear" value="2026" min="2015" max="2030" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Гарантия (мес.)</label>
+                                <input type="number" name="WarrantyMonths" value="12" min="0" max="120" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Теги (через запятую)</label>
+                                <input type="text" name="TagsText" class="form-control form-control-sm" placeholder="OLED, 120+ Гц, AI, USB-C" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Цена (₽)</label>
+                                <input type="number" name="Price" class="form-control form-control-sm" min="1" step="1" required />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Остаток на складе</label>
+                                <input type="number" name="StockQuantity" value="5" class="form-control form-control-sm" min="0" required />
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end">
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="checkbox" name="IsFeatured" value="true" id="createFeatured" />
+                                    <label class="form-check-label small fw-semibold" for="createFeatured">Рекомендуемый (Хит)</label>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Изображение (URL или выбор из папки)</label>
+                                <input type="text" name="ImageUrl" list="imageOptions" value="/images/products/iphone-16-pro-natural.jpg" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Краткое описание</label>
+                                <input type="text" name="ShortDescription" class="form-control form-control-sm" required />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Полное описание</label>
+                                <textarea name="FullDescription" class="form-control form-control-sm" rows="3"></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Характеристики (по одной на строку: Ключ: Значение)</label>
+                                <textarea name="SpecificationsText" class="form-control form-control-sm" rows="3" placeholder="Экран: 6.7&quot; OLED 120 Гц&#10;Память: 256 GB"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top">
+                        <button type="button" class="btn btn-sm btn-outline-secondary btn-store-action" data-bs-dismiss="modal">Отмена</button>
+                        <button type="submit" class="btn btn-sm btn-primary btn-store-action px-4">Создать товар</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal fade" id="editProductModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <div class="modal-content border-0 rounded-4 shadow">
+                <form asp-controller="Admin" asp-action="EditProduct" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="Id" id="editProdId" />
+                    <div class="modal-header border-bottom">
+                        <h5 class="modal-title fw-bold"><i class="fas fa-pen text-primary me-2"></i>Редактирование товара</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="row g-3">
+                            <div class="col-md-8">
+                                <label class="form-label small fw-semibold">Название товара</label>
+                                <input type="text" name="Name" id="editProdName" class="form-control form-control-sm" required />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Категория</label>
+                                <input type="text" name="Category" id="editProdCategory" list="categoryOptions" class="form-control form-control-sm" required />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Бренд</label>
+                                <input type="text" name="Brand" id="editProdBrand" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Тип устройства</label>
+                                <input type="text" name="ProductType" id="editProdType" list="typeOptions" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Год выхода</label>
+                                <input type="number" name="ReleaseYear" id="editProdYear" min="2015" max="2030" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-3">
+                                <label class="form-label small fw-semibold">Гарантия (мес.)</label>
+                                <input type="number" name="WarrantyMonths" id="editProdWarranty" min="0" max="120" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Теги (через запятую)</label>
+                                <input type="text" name="TagsText" id="editProdTags" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Цена (₽)</label>
+                                <input type="number" name="Price" id="editProdPrice" class="form-control form-control-sm" min="1" step="0.01" required />
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label small fw-semibold">Остаток на складе</label>
+                                <input type="number" name="StockQuantity" id="editProdStock" class="form-control form-control-sm" min="0" required />
+                            </div>
+                            <div class="col-md-4 d-flex align-items-end">
+                                <div class="form-check mb-1">
+                                    <input class="form-check-input" type="checkbox" name="IsFeatured" value="true" id="editProdFeatured" />
+                                    <label class="form-check-label small fw-semibold" for="editProdFeatured">Рекомендуемый (Хит)</label>
+                                </div>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Изображение</label>
+                                <input type="text" name="ImageUrl" id="editProdImage" list="imageOptions" class="form-control form-control-sm" />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Краткое описание</label>
+                                <input type="text" name="ShortDescription" id="editProdShort" class="form-control form-control-sm" required />
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Полное описание</label>
+                                <textarea name="FullDescription" id="editProdFull" class="form-control form-control-sm" rows="3"></textarea>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small fw-semibold">Характеристики (Ключ: Значение)</label>
+                                <textarea name="SpecificationsText" id="editProdSpecs" class="form-control form-control-sm" rows="4"></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-top">
+                        <button type="button" class="btn btn-sm btn-outline-secondary btn-store-action" data-bs-dismiss="modal">Отмена</button>
+                        <button type="submit" class="btn btn-sm btn-primary btn-store-action px-4">Сохранить изменения</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <datalist id="categoryOptions">
+        @foreach (var cat in categories)
+        {
+            <option value="@cat"></option>
+        }
+    </datalist>
+
+    <datalist id="typeOptions">
+        @foreach (var t in OnlineStore.Models.Domain.ProductTypes.All)
+        {
+            <option value="@t"></option>
+        }
+    </datalist>
+
+    <datalist id="imageOptions">
+        @foreach (var img in availableImages)
+        {
+            <option value="@img"></option>
+        }
+    </datalist>
+}
+
+@section Scripts {
+<script>
+    function openEditProductModal(btn) {
+        document.getElementById('editProdId').value = btn.dataset.id;
+        document.getElementById('editProdName').value = btn.dataset.name;
+        document.getElementById('editProdCategory').value = btn.dataset.category;
+        document.getElementById('editProdBrand').value = btn.dataset.brand || '';
+        document.getElementById('editProdType').value = btn.dataset.type || '';
+        document.getElementById('editProdYear').value = btn.dataset.year || 2025;
+        document.getElementById('editProdWarranty').value = btn.dataset.warranty || 12;
+        document.getElementById('editProdTags').value = btn.dataset.tags || '';
+        document.getElementById('editProdShort').value = btn.dataset.short;
+        document.getElementById('editProdFull').value = btn.dataset.full;
+        document.getElementById('editProdPrice').value = btn.dataset.price;
+        document.getElementById('editProdStock').value = btn.dataset.stock;
+        document.getElementById('editProdImage').value = btn.dataset.image;
+        document.getElementById('editProdFeatured').checked = btn.dataset.featured === 'true';
+        document.getElementById('editProdSpecs').value = btn.dataset.specs || '';
+
+        const modal = new bootstrap.Modal(document.getElementById('editProductModal'));
+        modal.show();
+    }
+</script>
+}

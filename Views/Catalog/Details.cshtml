@@ -1,0 +1,379 @@
+@model OnlineStore.CQRS.Queries.ProductDetailsDto
+@{
+    var p = Model.Product;
+    ViewData["Title"] = p.Name;
+}
+
+<nav aria-label="breadcrumb" class="mb-3 mb-md-4">
+    <ol class="breadcrumb small">
+        <li class="breadcrumb-item"><a href="/Catalog" class="text-decoration-none text-muted">Каталог</a></li>
+        <li class="breadcrumb-item"><a href="/Catalog?category=@Uri.EscapeDataString(p.Category)" class="text-decoration-none text-muted">@p.Category</a></li>
+        <li class="breadcrumb-item active text-dark fw-medium text-truncate" style="max-width: 250px;" aria-current="page">@p.Name</li>
+    </ol>
+</nav>
+
+<div class="row g-3 g-lg-4 mb-4 mb-md-5">
+
+    <div class="col-lg-6">
+        <div class="product-gallery-box position-relative" style="cursor: zoom-in;" data-bs-toggle="modal" data-bs-target="#productZoomModal" title="Нажмите для увеличения">
+            @if (p.HasLowStockDiscount)
+            {
+                <div class="badge-discount-tag" style="font-size: 0.8rem; padding: 4px 10px;">
+                    -30% СКИДКА НА ОСТАТОК
+                </div>
+            }
+            <img src="@p.ImageUrl" alt="@p.Name" class="product-gallery-img" />
+            <span class="position-absolute bottom-0 end-0 m-3 badge bg-white text-secondary border shadow-sm px-2 py-1">
+                <i class="fas fa-magnifying-glass-plus me-1"></i>Увеличить
+            </span>
+        </div>
+    </div>
+
+    <div class="modal fade" id="productZoomModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content border-0 rounded-4 shadow-lg">
+                <div class="modal-header border-0 pb-0">
+                    <h6 class="modal-title fw-bold text-truncate">@p.Name</h6>
+                    <button type="button" class="btn-close shadow-none" data-bs-dismiss="modal" aria-label="Закрыть"></button>
+                </div>
+                <div class="modal-body text-center p-4">
+                    <img src="@p.ImageUrl" alt="@p.Name" class="img-fluid rounded-3" style="max-height: 70vh; object-fit: contain;" />
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="product-buy-box h-100 d-flex flex-column justify-content-between">
+            <div>
+                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                    <div class="d-flex align-items-center gap-1 flex-wrap">
+                        <a href="/Catalog?category=@Uri.EscapeDataString(p.Category)" class="badge bg-light text-secondary border px-2 px-sm-3 py-1 rounded-2 text-decoration-none">@p.Category</a>
+                        <a href="/Catalog?type=@Uri.EscapeDataString(p.ProductType)" class="badge bg-primary-subtle text-primary border border-primary-subtle px-2 py-1 rounded-2 text-decoration-none">@p.ProductType</a>
+                        <a href="/Catalog?brands=@Uri.EscapeDataString(p.Brand)" class="badge bg-light text-dark border px-2 py-1 rounded-2 text-decoration-none">@p.Brand</a>
+                    </div>
+                    <span class="small text-muted">Арт. EC-@p.Id.ToString("D5")</span>
+                </div>
+
+                <h1 class="h3 fw-bold mb-2">@p.Name</h1>
+                @if (p.Tags.Count > 0)
+                {
+                    <div class="d-flex flex-wrap gap-1 mb-3">
+                        <span class="badge bg-dark-subtle text-dark border px-2 py-1 rounded-pill" style="font-size: 0.7rem;">@p.ReleaseYear г.</span>
+                        @foreach (var tag in p.Tags)
+                        {
+                            <a href="/Catalog?tags=@Uri.EscapeDataString(tag)" class="badge bg-light text-secondary border px-2 py-1 rounded-pill text-decoration-none" style="font-size: 0.7rem;">#@tag</a>
+                        }
+                    </div>
+                }
+
+                <div class="d-flex flex-wrap align-items-center gap-2 gap-sm-3 mb-3 mb-md-4 pb-3 border-bottom">
+                    <div class="d-flex align-items-center text-warning">
+                        <i class="fas fa-star me-1"></i>
+                        <span class="fw-bold text-dark fs-6">@p.AverageRating</span>
+                    </div>
+                    <a href="#reviews-section" class="small text-muted text-decoration-none">
+                        (@p.ReviewsCount отзывов)
+                    </a>
+                    <span class="text-muted d-none d-sm-inline">|</span>
+                    <button class="btn-detail-action @(p.IsInFavorites ? "active-favorite" : "")"
+                            onclick="toggleFavoriteAjax(this, @p.Id)"
+                            data-favorite-id="@p.Id"
+                            title="@(p.IsInFavorites ? "Удалить из избранного" : "Добавить в избранное")">
+                        <i class="@(p.IsInFavorites ? "fas fa-heart" : "far fa-heart") me-1"></i>
+                        <span class="favorite-btn-label">@(p.IsInFavorites ? "В избранном" : "В избранное")</span>
+                    </button>
+                    <button class="btn-detail-action @(p.IsInComparison ? "active-compare" : "")"
+                            onclick="toggleCompareAjax(this, @p.Id)"
+                            data-compare-id="@p.Id"
+                            title="@(p.IsInComparison ? "Удалить из сравнения" : "Добавить к сравнению")">
+                        <i class="fas fa-scale-balanced me-1"></i>
+                        <span class="compare-btn-label">@(p.IsInComparison ? "В сравнении" : "Сравнить")</span>
+                    </button>
+                </div>
+
+                <div class="mb-3 mb-md-4">
+                    @if (p.HasLowStockDiscount)
+                    {
+                        <div class="p-3 bg-danger-subtle border border-danger-subtle rounded-3 mb-3">
+                            <div class="d-flex align-items-baseline gap-2">
+                                <span class="display-6 fw-bold text-danger">@p.EffectivePrice.ToString("N0") ₽</span>
+                                <span class="fs-5 text-muted text-decoration-line-through">@p.Price.ToString("N0") ₽</span>
+                            </div>
+                            <div class="small text-danger fw-semibold mt-1">
+                                <i class="fas fa-bolt me-1"></i> Выгода @((p.Price - p.EffectivePrice).ToString("N0")) ₽ (скидка 30% на остаток)
+                            </div>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="display-6 fw-bold text-dark mb-2">@p.Price.ToString("N0") ₽</div>
+                    }
+
+                    <div class="mb-3">
+                        @if (p.IsOutOfStock)
+                        {
+                            <div class="alert alert-light border d-flex align-items-center gap-2 py-2 mb-0" role="alert">
+                                <i class="fas fa-box-open fs-5 text-muted"></i>
+                                <div class="small">Товар временно закончился на складе. Оформите заявку в лист ожидания.</div>
+                            </div>
+                        }
+                        else if (p.HasLowStockDiscount)
+                        {
+                            <div class="badge-stock-pill position-static d-inline-flex">
+                                <span class="stock-dot stock-low"></span>
+                                <span class="text-dark">Осталось на складе всего @p.StockQuantity шт.</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="badge-stock-pill position-static d-inline-flex">
+                                <span class="stock-dot stock-in"></span>
+                                <span class="text-dark">В наличии на складе (@p.StockQuantity шт.)</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <p class="text-secondary mb-4 lh-base small-md">
+                    @p.FullDescription
+                </p>
+            </div>
+
+            <div class="pt-3 border-top">
+                @if (p.IsOutOfStock)
+                {
+                    <button class="btn btn-warning btn-store-action w-100 py-3 fw-bold text-dark shadow-sm" onclick="addToWaitlistAjax(@p.Id)">
+                        <i class="far fa-bell me-2"></i> Уведомить о поступлении
+                    </button>
+                }
+                else
+                {
+                    <div class="row g-2 align-items-center">
+                        <div class="col-4 col-sm-4">
+                            <div class="input-group">
+                                <button class="btn btn-outline-secondary" type="button" onclick="let inp = document.getElementById('qty-det'); if(inp.value > 1) inp.value--;">-</button>
+                                <input type="number" id="qty-det" class="form-control text-center fw-bold px-1" value="1" min="1" max="@p.StockQuantity" readonly />
+                                <button class="btn btn-outline-secondary" type="button" onclick="let inp = document.getElementById('qty-det'); if(inp.value < @p.StockQuantity) inp.value++;">+</button>
+                            </div>
+                        </div>
+                        <div class="col-8 col-sm-8">
+                            <button class="btn btn-primary btn-store-action w-100 py-2 shadow-sm"
+                                    onclick="addToCartAjax(@p.Id, parseInt(document.getElementById('qty-det').value))">
+                                <i class="fas fa-bag-shopping me-1 me-sm-2"></i> Добавить в корзину
+                            </button>
+                        </div>
+                    </div>
+                }
+
+                <div class="d-flex flex-wrap justify-content-between small text-muted mt-3 pt-2 border-top gap-2">
+                    <span><i class="fas fa-shield-halved text-primary me-1"></i> Гарантия @p.WarrantyMonths мес.</span>
+                    <span><i class="fas fa-rotate-left text-primary me-1"></i> 14 дней на обмен</span>
+                    <span><i class="fas fa-truck text-primary me-1"></i> Бесплатная доставка</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="card border-0 rounded-4 shadow-sm p-3 p-md-4 bg-white mb-4 mb-md-5">
+    <h3 class="h4 fw-bold mb-3 mb-md-4"><i class="fas fa-list-check text-primary me-2"></i>Технические характеристики</h3>
+    <div class="table-responsive">
+        <table class="table spec-table mb-0">
+            <tbody>
+                @foreach (var spec in p.Specifications)
+                {
+                    <tr>
+                        <td class="spec-key">@spec.Key</td>
+                        <td class="spec-value">@spec.Value</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<div class="card border-0 rounded-4 shadow-sm p-3 p-md-4 bg-white mb-4 mb-md-5" id="reviews-section">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 mb-md-4 pb-2 border-bottom gap-2">
+        <div>
+            <h3 class="h4 fw-bold mb-1"><i class="fas fa-comments text-primary me-2"></i>Отзывы покупателей (@Model.Reviews.Count)</h3>
+            <p class="text-muted small mb-0">Мнения реальных пользователей и ответы магазина</p>
+        </div>
+        <a href="#new-review-form" class="btn btn-outline-primary btn-store-action btn-sm">
+            <i class="fas fa-pen me-1"></i> Оставить отзыв
+        </a>
+    </div>
+
+    @if (Model.Reviews.Count > 0)
+    {
+        <div class="d-flex flex-column gap-3 mb-4 mb-md-5">
+            @foreach (var rev in Model.Reviews)
+            {
+                <div class="review-item-card">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="d-flex align-items-center gap-2">
+                            <div class="rounded-circle bg-light border text-dark d-flex align-items-center justify-content-center fw-bold" style="width: 36px; height: 36px;">
+                                @rev.UserName.FirstOrDefault()
+                            </div>
+                            <div>
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="fw-bold text-dark small">@rev.UserName</span>
+                                    <span class="badge bg-success-subtle text-success small d-none d-sm-inline-block" style="font-size: 0.65rem;">
+                                        <i class="fas fa-check-circle me-1"></i> Проверенный покупатель
+                                    </span>
+                                </div>
+                                <div class="text-warning small">
+                                    @for (int i = 1; i <= 5; i++)
+                                    {
+                                        <i class="@(i <= rev.Rating ? "fas" : "far") fa-star"></i>
+                                    }
+                                </div>
+                            </div>
+                        </div>
+                        <span class="small text-muted">@rev.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                    </div>
+
+                    <p class="mb-2 text-dark lh-base small">@rev.Comment</p>
+
+                    @if (!string.IsNullOrEmpty(rev.ModeratorReply))
+                    {
+                        <div class="moderator-reply-box">
+                            <div class="d-flex align-items-center gap-2 mb-1">
+                                <span class="badge bg-primary text-white" style="font-size: 0.65rem;">
+                                    <i class="fas fa-shield-halved me-1"></i> Ответ магазина
+                                </span>
+                                <span class="fw-semibold small text-primary">@rev.ModeratorName</span>
+                                <span class="small text-muted">@rev.ModeratorReplyAt?.ToLocalTime().ToString("dd.MM.yyyy")</span>
+                            </div>
+                            <p class="small mb-0 text-secondary">@rev.ModeratorReply</p>
+                        </div>
+                    }
+
+                    @if (User.IsInRole("Admin") || User.IsInRole("Moderator"))
+                    {
+                        <div class="mt-3 pt-2 border-top">
+                            <div class="d-flex flex-wrap gap-2 align-items-center">
+                                <form asp-controller="Admin" asp-action="ReplyReview" method="post" class="d-flex gap-2 flex-grow-1">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="reviewId" value="@rev.Id" />
+                                    <input type="hidden" name="productId" value="@p.Id" />
+                                    <input type="hidden" name="returnTo" value="details" />
+                                    <input type="text" name="reply" value="@rev.ModeratorReply" class="form-control form-control-sm" placeholder="Написать официальный ответ магазина..." required />
+                                    <button type="submit" class="btn btn-sm btn-primary btn-store-action text-nowrap">
+                                        <i class="fas fa-reply me-1"></i> @(string.IsNullOrEmpty(rev.ModeratorReply) ? "Ответить" : "Обновить ответ")
+                                    </button>
+                                </form>
+                                <form asp-controller="Admin" asp-action="DeleteReview" method="post" onsubmit="return confirmFormSubmit(event, this, 'Удалить отзыв?', 'Отзыв пользователя будет безвозвратно удалён.');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="reviewId" value="@rev.Id" />
+                                    <input type="hidden" name="productId" value="@p.Id" />
+                                    <input type="hidden" name="returnTo" value="details" />
+                                    <button type="submit" class="btn btn-sm btn-outline-danger btn-store-action text-nowrap" title="Удалить отзыв">
+                                        <i class="fas fa-trash-can"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="text-center py-4 text-muted mb-4">
+            <i class="far fa-comment-dots fs-1 mb-2 text-secondary"></i>
+            <p>У этого товара пока нет отзывов. Будьте первым, кто поделится впечатлениями!</p>
+        </div>
+    }
+
+    <div class="p-3 p-md-4 rounded-3 border bg-white" id="new-review-form">
+        <h5 class="fw-bold mb-3"><i class="fas fa-star text-warning me-2"></i>Оставить свой отзыв</h5>
+        <form asp-controller="Catalog" asp-action="AddReview" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="productId" value="@p.Id" />
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold small">Ваша оценка:</label>
+                <div class="d-flex gap-3">
+                    @for (int r = 5; r >= 1; r--)
+                    {
+                        <div class="form-check form-check-inline">
+                            <input class="form-check-input" type="radio" name="rating" id="star-@r" value="@r" checked="@(r == 5)">
+                            <label class="form-check-label text-warning fw-bold" for="star-@r">
+                                @r <i class="fas fa-star"></i>
+                            </label>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="mb-3">
+                <label class="form-label fw-semibold small">Текст отзыва:</label>
+                <textarea name="comment" class="form-control" rows="3" placeholder="Расскажите об опыте использования, качестве сборки, плюсах и минусах..." required></textarea>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-store-action px-4">
+                <i class="fas fa-paper-plane me-1"></i> Опубликовать отзыв
+            </button>
+        </form>
+    </div>
+</div>
+
+@if (Model.SimilarProducts.Count > 0)
+{
+    <div class="mb-4 mb-md-5">
+        <h3 class="h4 fw-bold mb-3 mb-md-4">Рекомендуемые товары в категории "@p.Category"</h3>
+        <div class="row row-cols-2 row-cols-md-4 g-2 g-sm-3">
+            @foreach (var sim in Model.SimilarProducts)
+            {
+                <div class="col">
+                    <div class="product-card">
+                        <div class="product-thumb-wrapper">
+                            <a href="/Catalog/Details/@sim.Id">
+                                <img src="@sim.ImageUrl" alt="@sim.Name" class="product-thumb" />
+                            </a>
+                        </div>
+                        <div class="product-body">
+                            <a href="/Catalog/Details/@sim.Id" class="product-title" title="@sim.Name">@sim.Name</a>
+                            <div class="price-container">
+                                <span class="price-regular">@sim.EffectivePrice.ToString("N0") ₽</span>
+                            </div>
+                            <button class="btn btn-outline-primary btn-store-action btn-sm w-100" onclick="addToCartAjax(@sim.Id, 1)">
+                                В корзину
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<div id="detailsRecentlyViewed" class="mb-4"></div>
+
+@section Scripts {
+<script>
+    document.addEventListener('DOMContentLoaded', () => {
+        if (typeof recordRecentlyViewed === 'function') {
+            recordRecentlyViewed(@p.Id);
+            renderRecentlyViewed('detailsRecentlyViewed', @p.Id);
+        }
+    });
+</script>
+}
+
+@if (!p.IsOutOfStock)
+{
+    <div class="mobile-sticky-action-bar d-md-none">
+        <div class="container-fluid px-3 d-flex align-items-center justify-content-between gap-2">
+            <div>
+                <div class="small text-muted text-truncate" style="max-width: 160px;">@p.Name</div>
+                <div class="fw-bold text-dark fs-6">@p.EffectivePrice.ToString("N0") ₽</div>
+            </div>
+            <button class="btn btn-primary btn-store-action px-4 py-2 shadow-sm" onclick="addToCartAjax(@p.Id, 1)">
+                <i class="fas fa-bag-shopping me-1"></i> В корзину
+            </button>
+        </div>
+    </div>
+}

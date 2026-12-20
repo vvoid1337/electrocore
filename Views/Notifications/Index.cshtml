@@ -1,0 +1,78 @@
+@model List<OnlineStore.CQRS.Queries.NotificationDto>
+@{
+    ViewData["Title"] = "Центр уведомлений";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1"><i class="fas fa-bell text-primary me-2"></i>Центр уведомлений</h1>
+        <p class="text-muted small mb-0">Оповещения о статусах заказов, поступлении товаров и ответах службы поддержки</p>
+    </div>
+    <a href="/Catalog" class="btn btn-outline-primary btn-store-action btn-sm">
+        <i class="fas fa-store me-1"></i> В каталог
+    </a>
+</div>
+
+@if (Model.Count > 0)
+{
+    <form asp-controller="Notifications" asp-action="MarkBatchAsRead" method="post">
+        @Html.AntiForgeryToken()
+
+        <div class="d-flex justify-content-between align-items-center bg-white p-3 rounded-3 shadow-sm border mb-3">
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" id="selectAll" onclick="document.querySelectorAll('.notif-check').forEach(c => c.checked = this.checked);">
+                <label class="form-check-label fw-semibold small" for="selectAll">
+                    Выбрать все уведомления
+                </label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-outline-primary btn-store-action">
+                <i class="fas fa-check-double me-1"></i> Отметить выбранные как прочитанные
+            </button>
+        </div>
+
+        <div class="d-flex flex-column gap-3">
+            @foreach (var n in Model)
+            {
+                <div class="card border-0 rounded-3 shadow-sm p-3 @(n.IsRead ? "bg-white opacity-75" : "bg-light border-start border-3 border-primary")" id="notif-card-@n.Id">
+                    <div class="d-flex align-items-start gap-3">
+                        <div class="pt-1">
+                            <input class="form-check-input notif-check" type="checkbox" name="ids" value="@n.Id">
+                        </div>
+                        <div class="flex-grow-1">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <h5 class="fw-bold mb-0 @(n.IsRead ? "text-dark fs-6" : "text-primary fs-6")">
+                                    @n.Title
+                                </h5>
+                                <span class="small text-muted">@n.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm")</span>
+                            </div>
+                            <p class="small text-secondary mb-2">@n.Message</p>
+                            <div class="d-flex align-items-center gap-3">
+                                @if (!string.IsNullOrEmpty(n.LinkUrl))
+                                {
+                                    <a href="@n.LinkUrl" class="small fw-semibold text-primary text-decoration-none">
+                                        Подробнее <i class="fas fa-arrow-right ms-1"></i>
+                                    </a>
+                                }
+                                @if (!n.IsRead)
+                                {
+                                    <button type="button" class="btn btn-sm btn-link text-muted p-0 small text-decoration-none" onclick="markNotificationReadAjax(this, '@n.Id')">
+                                        <i class="fas fa-check me-1"></i> Отметить прочитанным
+                                    </button>
+                                }
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    </form>
+}
+else
+{
+    <div class="text-center py-5 bg-white rounded-4 shadow-sm border">
+        <i class="far fa-bell display-3 text-muted mb-3"></i>
+        <h4>Уведомлений нет</h4>
+        <p class="text-muted mb-4">Здесь будут отображаться изменения статусов ваших заказов и системные сообщения.</p>
+        <a href="/Catalog" class="btn btn-primary btn-store-action px-4">В каталог товаров</a>
+    </div>
+}

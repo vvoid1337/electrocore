@@ -1,0 +1,302 @@
+@using OnlineStore.CQRS.Queries
+@using OnlineStore.Models.Domain
+@{
+    var prefix = (ViewData["FilterPrefix"] as string) ?? "desk_";
+    var isMobileDrawer = prefix == "mob_";
+    var facets = ViewBag.Facets as CatalogFilterMetadataDto ?? new CatalogFilterMetadataDto();
+    var selectedCat = ViewBag.SelectedCategory as string ?? "Все";
+    var selectedType = ViewBag.SelectedType as string ?? "Все";
+    var selectedBrands = ViewBag.SelectedBrands as List<string> ?? new List<string>();
+    var selectedTags = ViewBag.SelectedTags as List<string> ?? new List<string>();
+    double? minRating = ViewBag.SelectedMinRating as double?;
+    int? selectedYear = ViewBag.SelectedYear as int?;
+    var search = ViewBag.SearchQuery as string;
+    var sort = ViewBag.SortBy as string ?? "default";
+    var discounts = (bool)(ViewBag.OnlyDiscounts ?? false);
+    var inStock = (bool)(ViewBag.OnlyInStock ?? false);
+    decimal? minPrice = ViewBag.MinPrice as decimal?;
+    decimal? maxPrice = ViewBag.MaxPrice as decimal?;
+    int totalFilteredCount = ViewBag.TotalFilteredCount ?? 0;
+
+    var sliderMin = facets.CatalogMinPrice;
+    var sliderMax = Math.Max(facets.CatalogMaxPrice, sliderMin + 1000m);
+    var currentMinVal = minPrice.HasValue ? Math.Clamp(minPrice.Value, sliderMin, sliderMax) : sliderMin;
+    var currentMaxVal = maxPrice.HasValue ? Math.Clamp(maxPrice.Value, sliderMin, sliderMax) : sliderMax;
+    if (currentMinVal > currentMaxVal) { currentMinVal = sliderMin; }
+
+    const int visibleBrandsLimit = 6;
+    var hasHiddenBrandSelected = facets.Brands
+        .Skip(visibleBrandsLimit)
+        .Any(b => selectedBrands.Any(sb => sb.Equals(b.Value, StringComparison.OrdinalIgnoreCase)));
+}
+
+<form method="get" action="/Catalog" class="catalog-filter-form d-flex flex-column @(isMobileDrawer ? "h-100" : "")" data-filter-prefix="@prefix">
+    @if (selectedCat != "Все")
+    {
+        <input type="hidden" name="category" value="@selectedCat" />
+    }
+    @if (!string.IsNullOrEmpty(search))
+    {
+        <input type="hidden" name="search" value="@search" />
+    }
+    @if (sort != "default")
+    {
+        <input type="hidden" name="sort" value="@sort" />
+    }
+
+    <div class="@(isMobileDrawer ? "flex-grow-1 overflow-auto p-3" : "filter-sidebar-scroll flex-grow-1")">
+        <div class="filter-section">
+            <div class="d-flex flex-column gap-2">
+                <div class="form-check form-switch mb-0 d-flex justify-content-between align-items-center ps-0">
+                    <label class="form-check-label filter-switch-label text-danger" for="@(prefix)discounts">
+                        <span>Скидка -30%</span>
+                        <span class="filter-count-muted">(<span data-discounts-count>@facets.DiscountsCount</span>)</span>
+                    </label>
+                    <input class="form-check-input ms-2 filter-live-input" type="checkbox" role="switch" name="discounts" value="true" id="@(prefix)discounts" checked="@discounts" />
+                </div>
+                <div class="form-check form-switch mb-0 d-flex justify-content-between align-items-center ps-0">
+                    <label class="form-check-label filter-switch-label" for="@(prefix)inStock">
+                        <span>Только в наличии</span>
+                        <span class="filter-count-muted">(<span data-instock-count>@facets.InStockCount</span>)</span>
+                    </label>
+                    <input class="form-check-input ms-2 filter-live-input" type="checkbox" role="switch" name="inStock" value="true" id="@(prefix)inStock" checked="@inStock" />
+                </div>
+            </div>
+        </div>
+
+        <details class="filter-section filter-accordion" open>
+            <summary class="filter-accordion-summary">
+                <span>Цена, ₽</span>
+                <i class="fas fa-chevron-down filter-chevron"></i>
+            </summary>
+            <div class="filter-accordion-body">
+                <div class="row g-2 mb-2">
+                    <div class="col-6">
+                        <input type="number" name="minPrice" id="@(prefix)minPriceInput"
+                               value="@(minPrice?.ToString("0", System.Globalization.CultureInfo.InvariantCulture))"
+                               placeholder="от @sliderMin.ToString("0")"
+                               min="0" step="1000"
+                               class="form-control form-control-sm price-num-min filter-live-input" />
+                    </div>
+                    <div class="col-6">
+                        <input type="number" name="maxPrice" id="@(prefix)maxPriceInput"
+                               value="@(maxPrice?.ToString("0", System.Globalization.CultureInfo.InvariantCulture))"
+                               placeholder="до @sliderMax.ToString("0")"
+                               min="0" step="1000"
+                               class="form-control form-control-sm price-num-max filter-live-input" />
+                    </div>
+                </div>
+
+                <div class="price-range-wrap" data-slider-min="@sliderMin.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" data-slider-max="@sliderMax.ToString("0", System.Globalization.CultureInfo.InvariantCulture)">
+                    <div class="price-range-track"></div>
+                    <div class="price-range-fill"></div>
+                    <input type="range" class="price-range-input price-range-min"
+                           min="@sliderMin.ToString("0", System.Globalization.CultureInfo.InvariantCulture)"
+                           max="@sliderMax.ToString("0", System.Globalization.CultureInfo.InvariantCulture)"
+                           step="1000"
+                           value="@currentMinVal.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" />
+                    <input type="range" class="price-range-input price-range-max"
+                           min="@sliderMin.ToString("0", System.Globalization.CultureInfo.InvariantCulture)"
+                           max="@sliderMax.ToString("0", System.Globalization.CultureInfo.InvariantCulture)"
+                           step="1000"
+                           value="@currentMaxVal.ToString("0", System.Globalization.CultureInfo.InvariantCulture)" />
+                </div>
+
+                <div class="d-flex flex-wrap gap-1 mt-1">
+                    <button type="button" class="filter-preset-btn price-preset-btn" data-min="" data-max="45000">до 45 тыс.</button>
+                    <button type="button" class="filter-preset-btn price-preset-btn" data-min="45000" data-max="130000">45–130 тыс.</button>
+                    <button type="button" class="filter-preset-btn price-preset-btn" data-min="130000" data-max="">от 130 тыс.</button>
+                </div>
+            </div>
+        </details>
+
+        @if (facets.ProductTypes.Count > 1)
+        {
+            <details class="filter-section filter-accordion" open>
+                <summary class="filter-accordion-summary">
+                    <span>Тип устройства</span>
+                    <i class="fas fa-chevron-down filter-chevron"></i>
+                </summary>
+                <div class="filter-accordion-body">
+                    <div class="filter-list-compact">
+                        <label class="filter-radio-row @(selectedType == "Все" ? "is-selected" : "")" for="@(prefix)type_all">
+                            <input type="radio" class="form-check-input filter-live-input m-0" name="type" value="" id="@(prefix)type_all" checked="@(selectedType == "Все")" />
+                            <span class="flex-grow-1 text-truncate">Все устройства</span>
+                        </label>
+                        @for (int i = 0; i < facets.ProductTypes.Count; i++)
+                        {
+                            var pt = facets.ProductTypes[i];
+                            var isChecked = selectedType.Equals(pt.Value, StringComparison.OrdinalIgnoreCase);
+                            <label class="filter-radio-row @(isChecked ? "is-selected" : "") @(i >= 6 && !isChecked ? "filter-extra-type filter-extra-collapsed" : "")"
+                                   for="@(prefix)type_@i"
+                                   data-facet-group="type"
+                                   data-facet-value="@pt.Value">
+                                <input type="radio" class="form-check-input filter-live-input m-0" name="type" value="@pt.Value" id="@(prefix)type_@i" checked="@isChecked" />
+                                <span class="flex-grow-1 text-truncate">@pt.Value</span>
+                                <span class="filter-count-muted" data-facet-count>@pt.Count</span>
+                            </label>
+                        }
+                    </div>
+                    @if (facets.ProductTypes.Count > 6)
+                    {
+                        <button type="button" class="filter-show-more-btn mt-1" onclick="toggleFilterExtra(this, '.filter-extra-type', 'Показать все (@facets.ProductTypes.Count)', 'Свернуть')">
+                            Показать все (@facets.ProductTypes.Count)
+                        </button>
+                    }
+                </div>
+            </details>
+        }
+        else if (selectedType != "Все")
+        {
+            <input type="hidden" name="type" value="@selectedType" />
+        }
+
+        @if (facets.Brands.Count > 0)
+        {
+            <details class="filter-section filter-accordion" open>
+                <summary class="filter-accordion-summary">
+                    <span>
+                        Бренд
+                        @if (selectedBrands.Count > 0)
+                        {
+                            <span class="filter-badge-count">@selectedBrands.Count</span>
+                        }
+                    </span>
+                    <i class="fas fa-chevron-down filter-chevron"></i>
+                </summary>
+                <div class="filter-accordion-body">
+                    <div class="filter-list-compact">
+                        @for (int i = 0; i < facets.Brands.Count; i++)
+                        {
+                            var b = facets.Brands[i];
+                            var isChecked = selectedBrands.Any(sb => sb.Equals(b.Value, StringComparison.OrdinalIgnoreCase));
+                            var isExtra = i >= visibleBrandsLimit && !hasHiddenBrandSelected;
+                            <label class="filter-check-row @(isExtra ? "filter-extra-brand filter-extra-collapsed" : "")"
+                                   for="@(prefix)brand_@i"
+                                   data-facet-group="brand"
+                                   data-facet-value="@b.Value">
+                                <input class="form-check-input filter-live-input m-0" type="checkbox" name="brands" value="@b.Value" id="@(prefix)brand_@i" checked="@isChecked" />
+                                <span class="flex-grow-1 text-truncate">@b.Value</span>
+                                <span class="filter-count-muted" data-facet-count>@b.Count</span>
+                            </label>
+                        }
+                    </div>
+                    @if (facets.Brands.Count > visibleBrandsLimit && !hasHiddenBrandSelected)
+                    {
+                        <button type="button" class="filter-show-more-btn mt-1" onclick="toggleFilterExtra(this, '.filter-extra-brand', 'Показать все (@facets.Brands.Count)', 'Свернуть')">
+                            Показать все (@facets.Brands.Count)
+                        </button>
+                    }
+                </div>
+            </details>
+        }
+
+        <details class="filter-section filter-accordion" @(minRating.HasValue ? "open" : "")>
+            <summary class="filter-accordion-summary">
+                <span>
+                    Рейтинг
+                    @if (minRating.HasValue)
+                    {
+                        <span class="filter-badge-count">1</span>
+                    }
+                </span>
+                <i class="fas fa-chevron-down filter-chevron"></i>
+            </summary>
+            <div class="filter-accordion-body">
+                <div class="filter-pill-group">
+                    <div>
+                        <input type="radio" class="filter-pill-input filter-live-input" name="minRating" value="" id="@(prefix)rate_any" checked="@(!minRating.HasValue)" />
+                        <label class="filter-pill-label" for="@(prefix)rate_any">Любой</label>
+                    </div>
+                    <div>
+                        <input type="radio" class="filter-pill-input filter-live-input" name="minRating" value="4.5" id="@(prefix)rate_45" checked="@(minRating == 4.5)" />
+                        <label class="filter-pill-label" for="@(prefix)rate_45">4.5+ ★</label>
+                    </div>
+                    <div>
+                        <input type="radio" class="filter-pill-input filter-live-input" name="minRating" value="4.8" id="@(prefix)rate_48" checked="@(minRating == 4.8)" />
+                        <label class="filter-pill-label" for="@(prefix)rate_48">4.8+ ★</label>
+                    </div>
+                    <div>
+                        <input type="radio" class="filter-pill-input filter-live-input" name="minRating" value="5" id="@(prefix)rate_50" checked="@(minRating == 5.0)" />
+                        <label class="filter-pill-label" for="@(prefix)rate_50">5.0 ★</label>
+                    </div>
+                </div>
+            </div>
+        </details>
+
+        @if (facets.Years.Count > 1)
+        {
+            <details class="filter-section filter-accordion" @(selectedYear.HasValue ? "open" : "")>
+                <summary class="filter-accordion-summary">
+                    <span>
+                        Год выхода
+                        @if (selectedYear.HasValue)
+                        {
+                            <span class="filter-badge-count">@selectedYear.Value</span>
+                        }
+                    </span>
+                    <i class="fas fa-chevron-down filter-chevron"></i>
+                </summary>
+                <div class="filter-accordion-body">
+                    <div class="filter-pill-group">
+                        <div>
+                            <input type="radio" class="filter-pill-input filter-live-input" name="year" value="" id="@(prefix)year_all" checked="@(!selectedYear.HasValue)" />
+                            <label class="filter-pill-label" for="@(prefix)year_all">Все</label>
+                        </div>
+                        @foreach (var y in facets.Years)
+                        {
+                            var yr = int.Parse(y.Value);
+                            <div data-facet-group="year" data-facet-value="@y.Value">
+                                <input type="radio" class="filter-pill-input filter-live-input" name="year" value="@y.Value" id="@(prefix)year_@y.Value" checked="@(selectedYear == yr)" />
+                                <label class="filter-pill-label" for="@(prefix)year_@y.Value">
+                                    @y.Value <span class="filter-count-muted" data-facet-count>@y.Count</span>
+                                </label>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </details>
+        }
+
+        @if (facets.Tags.Count > 0)
+        {
+            <details class="filter-section filter-accordion" @(selectedTags.Count > 0 ? "open" : "")>
+                <summary class="filter-accordion-summary">
+                    <span>
+                        Технологии и фишки
+                        @if (selectedTags.Count > 0)
+                        {
+                            <span class="filter-badge-count">@selectedTags.Count</span>
+                        }
+                    </span>
+                    <i class="fas fa-chevron-down filter-chevron"></i>
+                </summary>
+                <div class="filter-accordion-body">
+                    <div class="filter-pill-group">
+                        @for (int i = 0; i < facets.Tags.Count; i++)
+                        {
+                            var t = facets.Tags[i];
+                            var isChecked = selectedTags.Any(st => st.Equals(t.Value, StringComparison.OrdinalIgnoreCase));
+                            <div data-facet-group="tag" data-facet-value="@t.Value">
+                                <input type="checkbox" class="filter-pill-input filter-live-input" name="tags" value="@t.Value" id="@(prefix)tag_@i" checked="@isChecked" />
+                                <label class="filter-pill-label" for="@(prefix)tag_@i">
+                                    @t.Value <span class="filter-count-muted" data-facet-count>@t.Count</span>
+                                </label>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </details>
+        }
+    </div>
+
+    <div class="filter-sidebar-footer">
+        <button type="submit" class="btn btn-sm btn-primary btn-store-action flex-grow-1 filter-submit-btn">
+            Показать (<span class="filter-live-count">@totalFilteredCount</span>)
+        </button>
+        <a href="/Catalog@(selectedCat != "Все" ? "?category=" + Uri.EscapeDataString(selectedCat) : "")"
+           class="btn btn-sm btn-outline-secondary btn-store-action" title="Сбросить фильтры">
+            <i class="fas fa-rotate-left"></i>
+        </a>
+    </div>
+</form>

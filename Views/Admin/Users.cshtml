@@ -1,0 +1,218 @@
+@model List<OnlineStore.CQRS.Queries.UserDto>
+@{
+    ViewData["Title"] = "Управление пользователями и ролями";
+    var roles = ViewBag.Roles as string[] ?? Array.Empty<string>();
+    var systemRoles = ViewBag.SystemRoles as string[] ?? OnlineStore.Models.Domain.UserRoles.All;
+    var roleCounts = ViewBag.RoleCounts as Dictionary<string, int> ?? new Dictionary<string, int>();
+    int totalUsersCount = ViewBag.TotalUsersCount ?? Model.Count;
+    var selectedRole = ViewBag.SelectedRole as string ?? "Все";
+    var search = ViewBag.Search as string ?? "";
+    var orderCounts = ViewBag.OrderCounts as Dictionary<string, int> ?? new Dictionary<string, int>();
+    var orderTotals = ViewBag.OrderTotals as Dictionary<string, decimal> ?? new Dictionary<string, decimal>();
+    var currentAdminId = ViewBag.CurrentAdminId as string ?? "";
+    bool isAdmin = User.IsInRole("Admin");
+}
+
+<partial name="_AdminNav" />
+
+@if (isAdmin)
+{
+    <div class="card border-0 rounded-4 shadow-sm bg-white p-3 mb-3">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+            <div>
+                <h2 class="h6 fw-bold mb-1"><i class="fas fa-user-tag text-danger me-2"></i>Управление ролями системы</h2>
+                <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                    @foreach (var r in roles)
+                    {
+                        bool isSystem = systemRoles.Contains(r, StringComparer.OrdinalIgnoreCase);
+                        <span class="badge bg-light text-dark border px-2 py-1 d-inline-flex align-items-center gap-2">
+                            <span>@r</span>
+                            @if (!isSystem)
+                            {
+                                <form asp-controller="Admin" asp-action="DeleteRole" method="post" class="d-inline m-0"
+                                      onsubmit="return confirmFormSubmit(event, this, 'Удалить роль?', 'Роль «@r» будет удалена из системы и снята со всех пользователей.');">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="roleName" value="@r" />
+                                    <button type="submit" class="btn btn-link text-danger p-0 border-0 lh-1" title="Удалить роль">
+                                        <i class="fas fa-xmark"></i>
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <i class="fas fa-lock text-muted" style="font-size: 0.65rem;" title="Системная роль"></i>
+                            }
+                        </span>
+                    }
+                </div>
+            </div>
+
+            <form asp-controller="Admin" asp-action="CreateRole" method="post" class="d-flex gap-2 align-items-center">
+                @Html.AntiForgeryToken()
+                <input type="text" name="roleName" class="form-control form-control-sm" placeholder="Новая роль (напр. VIP)" required minlength="2" maxlength="32" style="width: 210px; border-radius: var(--radius-md);" />
+                <button type="submit" class="btn btn-sm btn-danger btn-store-action text-nowrap">
+                    <i class="fas fa-plus me-1"></i> Добавить роль
+                </button>
+            </form>
+        </div>
+    </div>
+}
+else
+{
+    <div class="alert alert-light border rounded-3 shadow-sm mb-3 small">
+        <i class="fas fa-eye text-primary me-2"></i>
+        Режим модератора: доступен просмотр клиентской базы и статистики заказов. Изменение и удаление ролей выполняется только администратором.
+    </div>
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-3">
+    <div class="d-flex flex-wrap gap-2">
+        <a href="/Admin/Users?search=@Uri.EscapeDataString(search)" class="btn btn-sm @(selectedRole == "Все" ? "btn-dark" : "btn-outline-secondary") btn-store-action">
+            Все (@totalUsersCount)
+        </a>
+        @foreach (var r in roles)
+        {
+            var cnt = roleCounts.TryGetValue(r, out var c) ? c : 0;
+            <a href="/Admin/Users?role=@Uri.EscapeDataString(r)&search=@Uri.EscapeDataString(search)" class="btn btn-sm @(selectedRole == r ? "btn-danger" : "btn-outline-secondary") btn-store-action">
+                @r (@cnt)
+            </a>
+        }
+    </div>
+
+    <form method="get" action="/Admin/Users" class="d-flex gap-2" style="min-width: 280px;">
+        @if (selectedRole != "Все")
+        {
+            <input type="hidden" name="role" value="@selectedRole" />
+        }
+        <input type="search" name="search" value="@search" class="form-control form-control-sm" placeholder="Имя, Email или телефон..." style="border-radius: var(--radius-md);" />
+        <button type="submit" class="btn btn-sm btn-primary btn-store-action">Найти</button>
+        @if (!string.IsNullOrEmpty(search))
+        {
+            <a href="/Admin/Users?role=@Uri.EscapeDataString(selectedRole)" class="btn btn-sm btn-outline-secondary btn-store-action">Сброс</a>
+        }
+    </form>
+</div>
+
+<div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden p-3">
+    <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0">
+            <thead class="table-light">
+                <tr>
+                    <th>Пользователь</th>
+                    <th>Email / Телефон</th>
+                    <th>Заказов</th>
+                    <th>Выкуплено</th>
+                    <th>Роли пользователя</th>
+                    @if (isAdmin)
+                    {
+                        <th style="min-width: 260px;">Управление ролями</th>
+                        <th class="text-end">Действие</th>
+                    }
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var u in Model)
+                {
+                    var ordCount = orderCounts.TryGetValue(u.Id, out var oc) ? oc : 0;
+                    var ordTotal = orderTotals.TryGetValue(u.Id, out var ot) ? ot : 0m;
+                    var isSelf = u.Id == currentAdminId;
+                    var userRoles = u.Roles.Count > 0 ? u.Roles : new List<string> { u.Role };
+                    <tr>
+                        <td>
+                            <div class="fw-bold text-dark">
+                                @u.FullName
+                                @if (isSelf)
+                                {
+                                    <span class="badge bg-dark ms-1" style="font-size: 0.65rem;">Вы</span>
+                                }
+                            </div>
+                            <div class="small text-muted">ID: @u.Id • с @u.CreatedAt.ToLocalTime().ToString("dd.MM.yyyy")</div>
+                        </td>
+                        <td class="small">
+                            <div>@u.Email</div>
+                            <div class="text-muted">@u.Phone</div>
+                        </td>
+                        <td class="small fw-semibold">@ordCount</td>
+                        <td class="small fw-bold">@ordTotal.ToString("N0") ₽</td>
+                        <td>
+                            <div class="d-flex flex-wrap gap-1">
+                                @foreach (var ur in userRoles)
+                                {
+                                    var badgeCls = ur == "Admin"
+                                        ? "bg-danger-subtle text-danger border border-danger-subtle"
+                                        : (ur == "Moderator"
+                                            ? "bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+                                            : (ur == "Customer"
+                                                ? "bg-primary-subtle text-primary border border-primary-subtle"
+                                                : "bg-success-subtle text-success border border-success-subtle"));
+                                    <span class="badge @badgeCls px-2 py-1 rounded-2 d-inline-flex align-items-center gap-1">
+                                        <span>@ur</span>
+                                        @if (isAdmin && userRoles.Count > 1 && !(isSelf && ur == "Admin"))
+                                        {
+                                            <form asp-controller="Admin" asp-action="RemoveUserRole" method="post" class="d-inline m-0">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="userId" value="@u.Id" />
+                                                <input type="hidden" name="roleName" value="@ur" />
+                                                <button type="submit" class="btn btn-link p-0 border-0 text-danger lh-1" title="Снять роль @ur">
+                                                    <i class="fas fa-xmark" style="font-size: 0.7rem;"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                    </span>
+                                }
+                            </div>
+                        </td>
+                        @if (isAdmin)
+                        {
+                            <td>
+                                <div class="d-flex flex-column gap-1">
+                                    <form asp-controller="Admin" asp-action="UpdateRole" method="post" class="d-flex gap-1 align-items-center">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="userId" value="@u.Id" />
+                                        <select name="role" class="form-select form-select-sm" style="border-radius: var(--radius-md);" onchange="this.form.submit()" title="Сменить основную роль">
+                                            @foreach (var r in roles)
+                                            {
+                                                <option value="@r" selected="@(u.Role == r)">Основная: @r</option>
+                                            }
+                                        </select>
+                                    </form>
+                                    @{
+                                        var assignableRoles = roles.Where(r => !userRoles.Contains(r, StringComparer.OrdinalIgnoreCase)).ToList();
+                                    }
+                                    @if (assignableRoles.Count > 0)
+                                    {
+                                        <form asp-controller="Admin" asp-action="AddUserRole" method="post" class="d-flex gap-1 align-items-center">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="userId" value="@u.Id" />
+                                            <select name="roleName" class="form-select form-select-sm" style="border-radius: var(--radius-md);">
+                                                @foreach (var ar in assignableRoles)
+                                                {
+                                                    <option value="@ar">@ar</option>
+                                                }
+                                            </select>
+                                            <button type="submit" class="btn btn-sm btn-outline-success btn-store-action text-nowrap" title="Добавить дополнительную роль">
+                                                <i class="fas fa-plus"></i>
+                                            </button>
+                                        </form>
+                                    }
+                                </div>
+                            </td>
+                            <td class="text-end">
+                                @if (!isSelf)
+                                {
+                                    <form asp-controller="Admin" asp-action="DeleteUser" method="post" onsubmit="return confirmFormSubmit(event, this, 'Удалить пользователя?', 'Учётная запись пользователя будет удалена.');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="userId" value="@u.Id" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger btn-store-action" title="Удалить пользователя">
+                                            <i class="fas fa-trash-can"></i>
+                                        </button>
+                                    </form>
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>

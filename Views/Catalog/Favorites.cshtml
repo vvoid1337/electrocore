@@ -1,0 +1,92 @@
+@model List<OnlineStore.CQRS.Queries.ProductDto>
+@{
+    ViewData["Title"] = "Избранные устройства";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <div>
+        <h1 class="h3 fw-bold mb-1"><i class="fas fa-heart text-danger me-2"></i>Избранные товары</h1>
+        <p class="text-muted small mb-0">Сохраненные позиции для быстрого доступа и оформления заказа</p>
+    </div>
+    <a href="/Catalog" class="btn btn-outline-primary btn-store-action btn-sm">
+        <i class="fas fa-arrow-left me-1"></i> Перейти в каталог
+    </a>
+</div>
+
+@if (Model.Count > 0)
+{
+    <div class="row row-cols-2 row-cols-md-3 row-cols-lg-4 g-3" id="favorites-grid">
+        @foreach (var p in Model)
+        {
+            <div class="col" id="fav-card-@p.Id">
+                <div class="product-card">
+                    <div class="product-thumb-wrapper">
+                        <a href="/Catalog/Details/@p.Id">
+                            <img src="@p.ImageUrl" alt="@p.Name" class="product-thumb" />
+                        </a>
+                        @if (p.HasLowStockDiscount)
+                        {
+                            <div class="badge-discount-tag">-30% СКИДКА</div>
+                        }
+                        <button class="quick-btn active-favorite" style="position: absolute; top: 10px; right: 10px;"
+                                onclick="removeFavoriteCard(this, @p.Id)"
+                                title="Удалить из избранного">
+                            <i class="fas fa-heart text-danger"></i>
+                        </button>
+                    </div>
+                    <div class="product-body">
+                        <div class="product-category-label">@p.Category</div>
+                        <a href="/Catalog/Details/@p.Id" class="product-title">@p.Name</a>
+                        <div class="price-container">
+                            @if (p.HasLowStockDiscount)
+                            {
+                                <span class="price-discounted">@p.EffectivePrice.ToString("N0") ₽</span>
+                                <span class="price-old">@p.Price.ToString("N0") ₽</span>
+                            }
+                            else
+                            {
+                                <span class="price-regular">@p.Price.ToString("N0") ₽</span>
+                            }
+                        </div>
+                        @if (p.IsOutOfStock)
+                        {
+                            <button class="btn btn-outline-secondary btn-store-action w-100 btn-sm" onclick="addToWaitlistAjax(@p.Id)">
+                                Сообщить о наличии
+                            </button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-card-cart btn-store-action w-100 btn-sm" onclick="addToCartAjax(@p.Id, 1)">
+                                <i class="fas fa-bag-shopping me-1"></i> В корзину
+                            </button>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+else
+{
+    <div class="text-center py-5 bg-white rounded-4 shadow-sm border">
+        <i class="far fa-heart display-3 text-muted mb-3"></i>
+        <h4>В избранном пока ничего нет</h4>
+        <p class="text-muted mb-4">Нажимайте на сердечко в карточке любого товара, чтобы вернуться к нему позже.</p>
+        <a href="/Catalog" class="btn btn-primary btn-store-action px-4">Перейти к покупкам</a>
+    </div>
+}
+
+@section Scripts {
+<script>
+    function removeFavoriteCard(btn, productId) {
+        toggleFavoriteAjax(btn, productId).then(() => {
+            const card = document.getElementById('fav-card-' + productId);
+            if (card) card.remove();
+            const grid = document.getElementById('favorites-grid');
+            if (grid && grid.children.length === 0) {
+                location.reload();
+            }
+        });
+    }
+</script>
+}

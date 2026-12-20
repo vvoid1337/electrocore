@@ -1,0 +1,305 @@
+@model OnlineStore.CQRS.Queries.CartDto
+@{
+    ViewData["Title"] = "Корзина покупок";
+}
+
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 mb-md-4 gap-2">
+    <div>
+        <h1 class="h3 fw-bold mb-1"><i class="fas fa-bag-shopping text-primary me-2"></i>Корзина покупок</h1>
+        <p class="text-muted small mb-0">Проверьте состав заказа и количество единиц перед оформлением</p>
+    </div>
+    @if (Model.Items.Count > 0)
+    {
+        <form asp-controller="Cart" asp-action="Clear" method="post">
+            <button type="submit" class="btn btn-outline-danger btn-store-action btn-sm">
+                <i class="fas fa-trash-can me-1"></i> Очистить
+            </button>
+        </form>
+    }
+</div>
+
+@if (Model.Items.Count > 0)
+{
+    <div class="row g-3 g-lg-4">
+
+        <div class="col-lg-8">
+            <div class="card border-0 rounded-4 shadow-sm bg-white overflow-hidden p-2 p-sm-3">
+
+                <div class="d-none d-md-block table-responsive">
+                    <table class="table align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th style="width: 45%;">Устройство</th>
+                                <th style="width: 15%;">Цена</th>
+                                <th style="width: 20%;">Количество</th>
+                                <th style="width: 15%;">Итого</th>
+                                <th style="width: 5%;"></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.Items)
+                            {
+                                <tr id="cart-row-@item.ProductId">
+                                    <td>
+                                        <div class="d-flex align-items-center gap-3">
+                                            <img src="@item.ProductImage" alt="@item.ProductName" class="rounded p-1 bg-light border" style="width: 54px; height: 54px; object-fit: contain;" />
+                                            <div>
+                                                <a href="/Catalog/Details/@item.ProductId" class="fw-bold text-dark text-decoration-none small">
+                                                    @item.ProductName
+                                                </a>
+                                                <div class="text-muted" style="font-size: 0.75rem;">Арт. EC-@item.ProductId.ToString("D5")</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold">@item.UnitPrice.ToString("N0") ₽</div>
+                                    </td>
+                                    <td>
+                                        <div class="input-group input-group-sm" style="max-width: 110px;">
+                                            <button class="btn btn-outline-secondary" type="button"
+                                                    onclick="updateCartQuantityAjax(@item.ProductId, parseInt(document.getElementById('qty-input-@item.ProductId').value) - 1)">-</button>
+                                            <input type="text" id="qty-input-@item.ProductId" class="form-control text-center fw-bold" value="@item.Quantity" readonly />
+                                            <button class="btn btn-outline-secondary" type="button"
+                                                    onclick="updateCartQuantityAjax(@item.ProductId, parseInt(document.getElementById('qty-input-@item.ProductId').value) + 1)">+</button>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <div class="fw-bold text-primary" id="item-total-@item.ProductId">
+                                            @item.TotalPrice.ToString("N0") ₽
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <button class="btn btn-sm btn-link text-danger p-0 text-decoration-none" onclick="removeCartItemAjax(@item.ProductId)" title="Удалить позицию">
+                                            <i class="fas fa-trash-can"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="d-md-none d-flex flex-column gap-3 p-1">
+                    @foreach (var item in Model.Items)
+                    {
+                        <div class="p-3 border rounded-3 bg-light position-relative" id="cart-card-mobile-@item.ProductId">
+                            <button class="btn btn-sm btn-link text-danger p-0 position-absolute top-0 end-0 m-2 text-decoration-none"
+                                    onclick="removeCartItemAjax(@item.ProductId)" title="Удалить">
+                                <i class="fas fa-times fs-5"></i>
+                            </button>
+
+                            <div class="d-flex gap-3 mb-2 pe-4">
+                                <img src="@item.ProductImage" alt="@item.ProductName" class="rounded p-1 bg-white border flex-shrink-0" style="width: 64px; height: 64px; object-fit: contain;" />
+                                <div class="overflow-hidden">
+                                    <a href="/Catalog/Details/@item.ProductId" class="fw-bold text-dark text-decoration-none small d-block mb-1">
+                                        @item.ProductName
+                                    </a>
+                                    <div class="fw-bold text-dark">@item.UnitPrice.ToString("N0") ₽</div>
+                                </div>
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center pt-2 border-top">
+                                <div class="input-group input-group-sm" style="max-width: 105px;">
+                                    <button class="btn btn-outline-secondary bg-white" type="button"
+                                            onclick="updateCartQuantityAjax(@item.ProductId, parseInt(document.getElementById('qty-input-m-@item.ProductId').value) - 1)">-</button>
+                                    <input type="text" id="qty-input-m-@item.ProductId" class="form-control text-center fw-bold bg-white" value="@item.Quantity" readonly />
+                                    <button class="btn btn-outline-secondary bg-white" type="button"
+                                            onclick="updateCartQuantityAjax(@item.ProductId, parseInt(document.getElementById('qty-input-m-@item.ProductId').value) + 1)">+</button>
+                                </div>
+
+                                <div class="text-end">
+                                    <span class="small text-muted me-1">Сумма:</span>
+                                    <strong class="text-primary fs-6" id="item-total-m-@item.ProductId">@item.TotalPrice.ToString("N0") ₽</strong>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            @{
+                var shipPct = Model.FreeShippingThreshold > 0 ? Math.Min(100, (int)Math.Round(Model.TotalAmount / Model.FreeShippingThreshold * 100m)) : 100;
+                var grandTotal = Model.TotalAmount + Model.ShippingCost;
+            }
+            <div class="card border-0 rounded-4 shadow-sm bg-white p-3 p-md-4 sticky-top" style="top: 85px;">
+                <h4 class="h5 fw-bold mb-3">Сумма заказа</h4>
+
+                <div class="p-3 rounded-3 bg-light border mb-3">
+                    <div class="d-flex justify-content-between small mb-1">
+                        <span id="cart-shipping-banner-text" class="text-secondary fw-medium">
+                            @if (Model.AmountToFreeShipping > 0)
+                            {
+                                <span>До бесплатной доставки: <strong>@Model.AmountToFreeShipping.ToString("N0") ₽</strong></span>
+                            }
+                            else
+                            {
+                                <span class="text-success"><i class="fas fa-truck-fast me-1"></i>Бесплатная доставка открыта!</span>
+                            }
+                        </span>
+                        <span class="fw-bold text-primary" id="cart-shipping-pct">@shipPct%</span>
+                    </div>
+                    <div class="progress" style="height: 6px; border-radius: 999px;">
+                        <div class="progress-bar @(shipPct >= 100 ? "bg-success" : "bg-primary")" id="cart-shipping-progress" style="width: @shipPct%"></div>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-muted mb-1">Промокод</label>
+                    <div class="input-group input-group-sm">
+                        <input type="text" id="cartPromoInput" class="form-control text-uppercase" placeholder="WELCOME10" style="border-radius: var(--radius-md) 0 0 var(--radius-md);" />
+                        <button type="button" class="btn btn-dark btn-store-action" onclick="applyCartPromo()">Применить</button>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1 mt-2">
+                        <button type="button" class="badge bg-light text-secondary border text-decoration-none" style="cursor:pointer;" onclick="quickPromo('WELCOME10')">WELCOME10 (-10%)</button>
+                        <button type="button" class="badge bg-light text-secondary border text-decoration-none" style="cursor:pointer;" onclick="quickPromo('ELECTRO15')">ELECTRO15 (-15%)</button>
+                        <button type="button" class="badge bg-light text-secondary border text-decoration-none" style="cursor:pointer;" onclick="quickPromo('FREESHIP')">FREESHIP</button>
+                    </div>
+                    <div id="cartPromoMessage" class="small mt-1"></div>
+                </div>
+
+                <div class="d-flex justify-content-between mb-2 small text-secondary">
+                    <span>Выбрано товаров (<span id="cart-page-count">@Model.TotalItemsCount шт.</span>):</span>
+                    <span id="cart-page-total" class="fw-semibold text-dark">@Model.TotalAmount.ToString("N0") ₽</span>
+                </div>
+                <div class="d-flex justify-content-between mb-2 small text-success d-none" id="cart-discount-row">
+                    <span>Скидка по промокоду (<span id="cart-discount-code"></span>):</span>
+                    <span class="fw-bold" id="cart-discount-value">-0 ₽</span>
+                </div>
+                <div class="d-flex justify-content-between mb-3 small text-secondary">
+                    <span>Доставка курьером:</span>
+                    <span id="cart-shipping-label" class="@(Model.ShippingCost == 0 ? "text-success fw-bold" : "fw-semibold text-dark")">
+                        @(Model.ShippingCost == 0 ? "Бесплатно" : $"{Model.ShippingCost:N0} ₽")
+                    </span>
+                </div>
+
+                <div class="d-flex justify-content-between align-items-baseline pt-3 border-top mb-4">
+                    <span class="fw-bold fs-5">К оплате:</span>
+                    <span class="display-6 fw-bold text-dark" id="cart-grand-total">@grandTotal.ToString("N0") ₽</span>
+                </div>
+
+                <a href="/Order/Checkout" id="cartCheckoutLink" class="btn btn-primary btn-store-action w-100 py-3 shadow-sm mb-3">
+                    <i class="fas fa-credit-card me-2"></i> Перейти к оформлению
+                </a>
+
+                <div class="p-3 bg-light rounded-3 small text-muted border">
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <i class="fas fa-lock text-success"></i>
+                        <span class="fw-semibold text-dark">Безопасный расчет</span>
+                    </div>
+                    Оплата через шлюз эквайринга с поддержкой 3D-Secure и официальным электронным чеком.
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <div class="text-center py-5 bg-white rounded-4 shadow-sm border">
+        <i class="fas fa-bag-shopping display-4 text-muted mb-3"></i>
+        <h4>В вашей корзине пока пусто</h4>
+        <p class="text-muted mb-4">Выберите понравившиеся товары в каталоге электроники и оформите заказ в несколько кликов.</p>
+        <a href="/Catalog" class="btn btn-primary btn-store-action px-4">Перейти к покупкам</a>
+    </div>
+}
+
+@section Scripts {
+<script>
+    let activePromoCode = '';
+
+    function quickPromo(code) {
+        document.getElementById('cartPromoInput').value = code;
+        applyCartPromo();
+    }
+
+    function applyCartPromo(silent = false) {
+        const input = document.getElementById('cartPromoInput');
+        const msgEl = document.getElementById('cartPromoMessage');
+        const code = (input?.value || activePromoCode || '').trim();
+        if (!code) {
+            if (!silent && msgEl) msgEl.innerHTML = '<span class="text-danger">Введите промокод</span>';
+            return;
+        }
+
+        const fd = new FormData();
+        fd.append('code', code);
+
+        secureFetch('/Cart/ApplyPromo', { method: 'POST', body: fd })
+            .then(r => r.json())
+            .then(data => {
+                const discRow = document.getElementById('cart-discount-row');
+                const discCode = document.getElementById('cart-discount-code');
+                const discVal = document.getElementById('cart-discount-value');
+                const shipLabel = document.getElementById('cart-shipping-label');
+                const grandTotal = document.getElementById('cart-grand-total');
+                const checkoutLink = document.getElementById('cartCheckoutLink');
+
+                if (data.success) {
+                    activePromoCode = data.code;
+                    if (msgEl) msgEl.innerHTML = `<span class="text-success"><i class="fas fa-check-circle me-1"></i>${escapeHtml(data.message)}</span>`;
+                    if (data.discountAmount > 0) {
+                        discRow.classList.remove('d-none');
+                        discCode.textContent = data.code;
+                        discVal.textContent = '-' + formatRub(data.discountAmount);
+                    } else {
+                        discRow.classList.add('d-none');
+                    }
+                    shipLabel.innerHTML = data.shippingCost === 0
+                        ? '<span class="text-success fw-bold">Бесплатно</span>'
+                        : formatRub(data.shippingCost);
+                    grandTotal.textContent = formatRub(data.total);
+                    if (checkoutLink) checkoutLink.href = `/Order/Checkout?promo=${encodeURIComponent(data.code)}`;
+                    if (!silent) showToast(data.message, 'success');
+                } else {
+                    activePromoCode = '';
+                    discRow.classList.add('d-none');
+                    if (checkoutLink) checkoutLink.href = '/Order/Checkout';
+                    if (msgEl) msgEl.innerHTML = `<span class="text-danger">${escapeHtml(data.message)}</span>`;
+                    shipLabel.innerHTML = data.shippingCost === 0
+                        ? '<span class="text-success fw-bold">Бесплатно</span>'
+                        : formatRub(data.shippingCost);
+                    grandTotal.textContent = formatRub(data.total);
+                    if (!silent) showToast(data.message, 'danger');
+                }
+            });
+    }
+
+    document.addEventListener('cart:updated', (e) => {
+        const d = e.detail;
+        if (!d) return;
+
+        const threshold = 5000;
+        const pct = Math.min(100, Math.round((d.total / threshold) * 100));
+        const bar = document.getElementById('cart-shipping-progress');
+        const pctEl = document.getElementById('cart-shipping-pct');
+        const bannerText = document.getElementById('cart-shipping-banner-text');
+
+        if (bar) {
+            bar.style.width = pct + '%';
+            bar.className = 'progress-bar ' + (pct >= 100 ? 'bg-success' : 'bg-primary');
+        }
+        if (pctEl) pctEl.textContent = pct + '%';
+        if (bannerText) {
+            bannerText.innerHTML = d.amountToFreeShipping > 0
+                ? `До бесплатной доставки: <strong>${formatRub(d.amountToFreeShipping)}</strong>`
+                : `<span class="text-success"><i class="fas fa-truck-fast me-1"></i>Бесплатная доставка открыта!</span>`;
+        }
+
+        if (activePromoCode) {
+            applyCartPromo(true);
+        } else {
+            const shipLabel = document.getElementById('cart-shipping-label');
+            const grandTotal = document.getElementById('cart-grand-total');
+            if (shipLabel) {
+                shipLabel.innerHTML = d.shippingCost === 0
+                    ? '<span class="text-success fw-bold">Бесплатно</span>'
+                    : formatRub(d.shippingCost);
+            }
+            if (grandTotal) {
+                grandTotal.textContent = formatRub(d.total + (d.shippingCost || 0));
+            }
+        }
+    });
+</script>
+}

@@ -1,0 +1,130 @@
+@model OnlineStore.CQRS.Queries.OrderDto
+@{
+    ViewData["Title"] = $"Оплата заказа {Model.OrderNumber}";
+    bool isSbp = Model.PaymentMethod.Contains("СБП", StringComparison.OrdinalIgnoreCase);
+}
+
+<div class="row justify-content-center py-4">
+    <div class="col-md-8 col-lg-6">
+        <div class="card border-0 rounded-4 shadow-sm bg-white p-4 p-md-5">
+            <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom">
+                <div>
+                    <div class="small text-muted">Платёжный шлюз ELECTROCORE Pay</div>
+                    <h1 class="h4 fw-bold mb-0">Оплата заказа @Model.OrderNumber</h1>
+                </div>
+                <span class="badge bg-success-subtle text-success border border-success-subtle px-3 py-2">
+                    <i class="fas fa-lock me-1"></i> 3D-Secure
+                </span>
+            </div>
+
+            <div class="p-3 bg-light rounded-3 border d-flex justify-content-between align-items-center mb-4">
+                <div>
+                    <div class="small text-muted">К оплате:</div>
+                    <div class="display-6 fw-bold text-dark">@Model.TotalAmount.ToString("N0") ₽</div>
+                </div>
+                <div class="text-end small">
+                    <div class="fw-semibold text-dark">@Model.PaymentMethod</div>
+                    <div class="text-muted">@Model.Items.Sum(i => i.Quantity) поз. • Без комиссии</div>
+                </div>
+            </div>
+
+            @if (isSbp)
+            {
+                <div class="text-center p-4 rounded-4 border bg-light mb-4">
+                    <div class="badge bg-success text-white mb-3 px-3 py-2">Система быстрых платежей (СБП)</div>
+                    <div class="bg-white p-3 rounded-3 border d-inline-block shadow-sm mb-3">
+                        <svg width="150" height="150" viewBox="0 0 150 150" xmlns="http://www.w3.org/2000/svg" aria-label="QR код СБП">
+                            <rect width="150" height="150" fill="#ffffff" />
+                            <rect x="10" y="10" width="38" height="38" fill="none" stroke="#0f172a" stroke-width="6" />
+                            <rect x="21" y="21" width="16" height="16" fill="#0f172a" />
+                            <rect x="102" y="10" width="38" height="38" fill="none" stroke="#0f172a" stroke-width="6" />
+                            <rect x="113" y="21" width="16" height="16" fill="#0f172a" />
+                            <rect x="10" y="102" width="38" height="38" fill="none" stroke="#0f172a" stroke-width="6" />
+                            <rect x="21" y="113" width="16" height="16" fill="#0f172a" />
+                            <rect x="58" y="14" width="10" height="10" fill="#0f172a" />
+                            <rect x="76" y="14" width="16" height="10" fill="#0f172a" />
+                            <rect x="58" y="34" width="22" height="10" fill="#0f172a" />
+                            <rect x="14" y="58" width="12" height="12" fill="#0f172a" />
+                            <rect x="34" y="64" width="18" height="12" fill="#0f172a" />
+                            <rect x="62" y="58" width="26" height="26" rx="4" fill="#2563eb" />
+                            <rect x="96" y="58" width="16" height="10" fill="#0f172a" />
+                            <rect x="122" y="62" width="16" height="20" fill="#0f172a" />
+                            <rect x="58" y="96" width="14" height="14" fill="#0f172a" />
+                            <rect x="82" y="96" width="18" height="10" fill="#0f172a" />
+                            <rect x="108" y="102" width="26" height="14" fill="#0f172a" />
+                            <rect x="62" y="122" width="24" height="14" fill="#0f172a" />
+                            <rect x="96" y="124" width="14" height="14" fill="#0f172a" />
+                            <rect x="120" y="124" width="18" height="14" fill="#0f172a" />
+                        </svg>
+                    </div>
+                    <p class="small text-secondary mb-1">Отсканируйте QR-код камерой телефона или приложением вашего банка.</p>
+                    <div class="small text-muted">Код действителен: <strong id="sbpTimer">14:59</strong></div>
+                </div>
+            }
+            else
+            {
+                <div class="mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-semibold text-muted">Данные банковской карты (демо-эквайринг)</span>
+                        <button type="button" class="btn btn-sm btn-link text-primary p-0 small text-decoration-none" onclick="fillDemoCard()">
+                            Заполнить тестовой картой
+                        </button>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Номер карты</label>
+                        <input type="text" id="demoCardNum" class="form-control font-monospace" value="2200 7001 4412 8890" style="border-radius: var(--radius-md);" />
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Срок (ММ/ГГ)</label>
+                            <input type="text" id="demoCardExp" class="form-control font-monospace" value="08/29" style="border-radius: var(--radius-md);" />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">CVV / CVC</label>
+                            <input type="password" id="demoCardCvv" class="form-control font-monospace" value="312" style="border-radius: var(--radius-md);" />
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <form asp-controller="Order" asp-action="ConfirmPayment" method="post">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="orderId" value="@Model.Id" />
+                <button type="submit" class="btn btn-primary btn-store-action w-100 py-3 shadow-sm mb-3">
+                    <i class="fas fa-shield-halved me-2"></i>
+                    @(isSbp ? $"Я оплатил по СБП ({Model.TotalAmount:N0} ₽)" : $"Оплатить {Model.TotalAmount:N0} ₽")
+                </button>
+            </form>
+
+            <div class="text-center">
+                <a href="/Order/Details/@Model.Id" class="small text-muted text-decoration-none">
+                    Оплатить позже и перейти к деталям заказа →
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    function fillDemoCard() {
+        document.getElementById('demoCardNum').value = '4276 5500 1029 4242';
+        document.getElementById('demoCardExp').value = '12/28';
+        document.getElementById('demoCardCvv').value = '777';
+        if (typeof showToast === 'function') showToast('Тестовые реквизиты карты подставлены', 'info');
+    }
+
+    (function startSbpTimer() {
+        const el = document.getElementById('sbpTimer');
+        if (!el) return;
+        let sec = 14 * 60 + 59;
+        setInterval(() => {
+            if (sec <= 0) return;
+            sec--;
+            const m = String(Math.floor(sec / 60)).padStart(2, '0');
+            const s = String(sec % 60).padStart(2, '0');
+            el.textContent = `${m}:${s}`;
+        }, 1000);
+    })();
+</script>
+}
